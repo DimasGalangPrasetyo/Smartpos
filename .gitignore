@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.py[cod]
+database/*.db
+backups/*
+exports/*
+.env
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# SQLite temporary files
+*.db-wal
+*.db-shm
+
+# Logs
+*.log
