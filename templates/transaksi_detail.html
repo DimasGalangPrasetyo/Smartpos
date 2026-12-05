@@ -1,1 +1,83 @@
-{% extends 'base.html' %}{% block content %}<div class="d-flex justify-content-between mb-3"><h2>Detail Transaksi</h2><button class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Cetak Struk</button></div><div class="card receipt"><div class="card-body"><div class="row mb-3"><div class="col"><b>{{ transaction.kode_transaksi }}</b><br><small>{{ transaction.tanggal_transaksi }}</small></div><div class="col text-end">SmartPOS</div></div><table class="table"><thead><tr><th>Produk</th><th>Harga</th><th>Jumlah</th><th class="text-end">Subtotal</th></tr></thead><tbody>{% for d in details %}<tr><td>{{ d.nama_produk }}<small class="d-block text-muted">{{ d.kode_produk }}</small></td><td>{{ d.harga_satuan|rupiah }}</td><td>{{ d.jumlah }}</td><td class="text-end">{{ d.subtotal|rupiah }}</td></tr>{% endfor %}</tbody></table><div class="text-end"><p>Total: <b>{{ transaction.total_harga|rupiah }}</b><br>Bayar: {{ transaction.jumlah_bayar|rupiah }}<br>Kembalian: {{ transaction.kembalian|rupiah }}</p></div></div></div>{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h2>Detail Transaksi</h2>
+        <span class="badge {% if transaction_status == 'CANCELLED' %}bg-danger{% else %}bg-success{% endif %}">
+            {% if transaction_status == 'CANCELLED' %}
+                Dibatalkan
+            {% else %}
+                Selesai
+            {% endif %}
+        </span>
+    </div>
+
+    <div class="d-flex gap-2">
+        {% if can_cancel %}
+        <form
+            method="post"
+            action="{{ url_for('transaksi_batal', transaction_id=transaction.id) }}"
+            onsubmit="return confirm('Batalkan transaksi ini? Stok akan dikembalikan dan transaksi tidak dapat dibatalkan dua kali.');"
+        >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-danger">
+                <i class="bi bi-x-circle"></i> Batalkan Transaksi
+            </button>
+        </form>
+        {% endif %}
+
+        <button class="btn btn-outline-secondary" onclick="window.print()">
+            <i class="bi bi-printer"></i> Cetak Struk
+        </button>
+    </div>
+</div>
+
+<div class="card receipt">
+    <div class="card-body">
+        <div class="row mb-3">
+            <div class="col">
+                <b>{{ transaction.kode_transaksi }}</b>
+                <br>
+                <small>{{ transaction.tanggal_transaksi }}</small>
+            </div>
+            <div class="col text-end">SmartPOS</div>
+        </div>
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Produk</th>
+                    <th>Harga</th>
+                    <th>Jumlah</th>
+                    <th class="text-end">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in details %}
+                <tr>
+                    <td>
+                        {{ d.nama_produk }}
+                        <small class="d-block text-muted">{{ d.kode_produk }}</small>
+                    </td>
+                    <td>{{ d.harga_satuan|rupiah }}</td>
+                    <td>{{ d.jumlah }}</td>
+                    <td class="text-end">{{ d.subtotal|rupiah }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div class="text-end">
+            <p>
+                Total: <b>{{ transaction.total_harga|rupiah }}</b>
+                <br>
+                Bayar: {{ transaction.jumlah_bayar|rupiah }}
+                <br>
+                Kembalian: {{ transaction.kembalian|rupiah }}
+            </p>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

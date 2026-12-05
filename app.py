@@ -1,4 +1,6 @@
+import hmac
 import os
+import secrets
 import re
 import sqlite3
 from datetime import datetime
@@ -10,6 +12,7 @@ from flask import (
     render_template,
     request,
     send_from_directory,
+    session,
     url_for,
 )
 from openpyxl import Workbook, load_workbook
@@ -141,25 +144,142 @@ def record_stock_change(
     return stock_after
 
 
+def check_transaction_cancellation(db, transaction_id):
+    """Memastikan transaksi memiliki ledger penjualan yang lengkap dan konsisten."""
+
+    transaction = db.execute(
+        "SELECT id, status FROM transaksi WHERE id = ?",
+        (transaction_id,),
+    ).fetchone()
+
+    if transaction is None:
+        return False, "Transaksi tidak ditemukan.", {}
+
+    if transaction["status"] != "COMPLETED":
+        return False, "Hanya transaksi selesai yang dapat dibatalkan.", {}
+
+    details = db.execute(
+        """
+        SELECT produk_id, SUM(jumlah) AS quantity
+        FROM detail_transaksi
+        WHERE transaksi_id = ?
+        GROUP BY produk_id
+        """,
+        (transaction_id,),
+    ).fetchall()
+
+    if not details:
+        return False, "Transaksi tidak memiliki detail produk.", {}
+
+    sales = db.execute(
+        """
+        SELECT product_id, SUM(-quantity_change) AS quantity
+        FROM inventory_movements
+        WHERE transaction_id = ?
+          AND movement_type = 'SALE'
+        GROUP BY product_id
+        """,
+        (transaction_id,),
+    ).fetchall()
+
+    reversals = db.execute(
+        """
+        SELECT COUNT(*)
+        FROM inventory_movements
+        WHERE transaction_id = ?
+          AND movement_type = 'VOID_REVERSAL'
+        """,
+        (transaction_id,),
+    ).fetchone()[0]
+
+    if reversals:
+        return False, "Transaksi sudah memiliki catatan pembatalan.", {}
+
+    expected = {
+        row["produk_id"]: row["quantity"]
+        for row in details
+    }
+
+    recorded = {
+        row["product_id"]: row["quantity"]
+        for row in sales
+    }
+
+    if expected != recorded:
+        return (
+            False,
+            "Ledger penjualan tidak cocok dengan detail transaksi. "
+            "Pembatalan ditolak untuk menjaga konsistensi stok.",
+            {},
+        )
+
+    return True, "Transaksi memenuhi syarat pembatalan.", expected
+
+
+def transaction_has_status(db):
+    """Memeriksa apakah tabel transaksi memiliki kolom status."""
+
+    columns = db.execute(
+        "PRAGMA table_info(transaksi)"
+    ).fetchall()
+
+    return any(column["name"] == "status" for column in columns)
+
+
 @app.route("/")
 def dashboard():
     db = get_db_connection()
-    # MATERI 4: SELECT data; MATERI 8: ORDER BY dan LIMIT
-    stats = db.execute(
-        "SELECT COUNT(*) AS total_produk, COALESCE(SUM(stok), 0) AS total_stok FROM produk"
-    ).fetchone()
-    today = datetime.now().strftime("%Y-%m-%d")
-    today_stats = db.execute(
-        "SELECT COUNT(*) AS jumlah, COALESCE(SUM(total_harga), 0) AS pendapatan FROM transaksi WHERE date(tanggal_transaksi) = ?",
-        (today,),
-    ).fetchone()
-    low_stock = db.execute(
-        "SELECT p.*, k.nama_kategori FROM produk p INNER JOIN kategori k ON k.id = p.kategori_id WHERE p.stok <= 5 ORDER BY p.stok, p.nama_produk"
-    ).fetchall()
-    latest = db.execute(
-        "SELECT * FROM transaksi ORDER BY tanggal_transaksi DESC, id DESC LIMIT 5"
-    ).fetchall()
-    db.close()
+
+    try:
+        stats = db.execute(
+            """
+            SELECT
+                COUNT(*) AS total_produk,
+                COALESCE(SUM(stok), 0) AS total_stok
+            FROM produk
+            """
+        ).fetchone()
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        has_status = transaction_has_status(db)
+
+        status_filter = " AND status = 'COMPLETED'" if has_status else ""
+
+        today_stats = db.execute(
+            f"""
+            SELECT
+                COUNT(*) AS jumlah,
+                COALESCE(SUM(total_harga), 0) AS pendapatan
+            FROM transaksi
+            WHERE date(tanggal_transaksi) = ?{status_filter}
+            """,
+            (today,),
+        ).fetchone()
+
+        low_stock = db.execute(
+            """
+            SELECT p.*, k.nama_kategori
+            FROM produk p
+            INNER JOIN kategori k ON k.id = p.kategori_id
+            WHERE p.stok <= 5
+            ORDER BY p.stok, p.nama_produk
+            """
+        ).fetchall()
+
+        latest_select = (
+            "SELECT * FROM transaksi"
+            if has_status
+            else "SELECT *, 'COMPLETED' AS status FROM transaksi"
+        )
+
+        latest = db.execute(
+            latest_select
+            + " ORDER BY tanggal_transaksi DESC, id DESC LIMIT 5"
+        ).fetchall()
+
+    finally:
+        db.close()
+
     return render_template(
         "dashboard.html",
         stats=stats,
@@ -167,7 +287,6 @@ def dashboard():
         low_stock=low_stock,
         latest=latest,
     )
-
 
 @app.route("/kategori")
 def kategori():
@@ -759,36 +878,185 @@ def transaction_filters():
 @app.route("/transaksi")
 def transaksi():
     code, start, end, clauses, params = transaction_filters()
-    sql = (
-        "SELECT * FROM transaksi"
-        + ((" WHERE " + " AND ".join(clauses)) if clauses else "")
-        + " ORDER BY tanggal_transaksi DESC, id DESC"
-    )
     db = get_db_connection()
-    rows = db.execute(sql, params).fetchall()
-    db.close()
-    return render_template(
-        "transaksi.html", transactions=rows, code=code, start=start, end=end
-    )
 
+    try:
+        has_status = transaction_has_status(db)
+
+        select_clause = (
+            "SELECT * FROM transaksi"
+            if has_status
+            else "SELECT *, 'COMPLETED' AS status FROM transaksi"
+        )
+
+        sql = (
+            select_clause
+            + ((" WHERE " + " AND ".join(clauses)) if clauses else "")
+            + " ORDER BY tanggal_transaksi DESC, id DESC"
+        )
+
+        rows = db.execute(sql, params).fetchall()
+
+    finally:
+        db.close()
+
+    return render_template(
+        "transaksi.html",
+        transactions=rows,
+        code=code,
+        start=start,
+        end=end,
+    )
 
 @app.route("/transaksi/<int:transaction_id>")
 def transaksi_detail(transaction_id):
     db = get_db_connection()
-    transaction = db.execute(
-        "SELECT * FROM transaksi WHERE id = ?", (transaction_id,)
-    ).fetchone()
-    details = db.execute(
-        "SELECT d.*, p.kode_produk FROM detail_transaksi d INNER JOIN produk p ON p.id = d.produk_id WHERE d.transaksi_id = ?",
-        (transaction_id,),
-    ).fetchall()
-    db.close()
-    if not transaction:
-        flash("Transaksi tidak ditemukan.", "danger")
-        return redirect(url_for("transaksi"))
-    return render_template(
-        "transaksi_detail.html", transaction=transaction, details=details
+
+    try:
+        transaction = db.execute(
+            "SELECT * FROM transaksi WHERE id = ?",
+            (transaction_id,),
+        ).fetchone()
+
+        if transaction is None:
+            flash("Transaksi tidak ditemukan.", "danger")
+            return redirect(url_for("transaksi"))
+
+        details = db.execute(
+            """
+            SELECT d.*, p.kode_produk
+            FROM detail_transaksi d
+            INNER JOIN produk p ON p.id = d.produk_id
+            WHERE d.transaksi_id = ?
+            """,
+            (transaction_id,),
+        ).fetchall()
+
+        transaction_status = "COMPLETED"
+        can_cancel = False
+
+        if "status" in transaction.keys():
+            transaction_status = transaction["status"]
+
+            can_cancel, _, _ = check_transaction_cancellation(
+                db,
+                transaction_id,
+            )
+
+    finally:
+        db.close()
+
+    csrf_token = session.setdefault(
+        "csrf_token",
+        secrets.token_urlsafe(32),
     )
+
+    return render_template(
+        "transaksi_detail.html",
+        transaction=transaction,
+        details=details,
+        transaction_status=transaction_status,
+        can_cancel=can_cancel,
+        csrf_token=csrf_token,
+    )
+
+
+@app.post("/transaksi/<int:transaction_id>/batal")
+def transaksi_batal(transaction_id):
+    expected_token = session.get("csrf_token", "")
+    submitted_token = request.form.get("csrf_token", "")
+
+    if (
+        not expected_token
+        or not submitted_token
+        or not hmac.compare_digest(expected_token, submitted_token)
+    ):
+        flash(
+            "Permintaan tidak valid. Muat ulang halaman transaksi.",
+            "danger",
+        )
+        return redirect(
+            url_for(
+                "transaksi_detail",
+                transaction_id=transaction_id,
+            )
+        )
+
+    db = get_db_connection()
+
+    try:
+        db.execute("BEGIN IMMEDIATE")
+
+        allowed, message, quantities = check_transaction_cancellation(
+            db,
+            transaction_id,
+        )
+
+        if not allowed:
+            raise ValueError(message)
+
+        transaction = db.execute(
+            "SELECT kode_transaksi FROM transaksi WHERE id = ?",
+            (transaction_id,),
+        ).fetchone()
+
+        transaction_code = transaction["kode_transaksi"]
+
+        for product_id, quantity in quantities.items():
+            record_stock_change(
+                db,
+                product_id,
+                "VOID_REVERSAL",
+                quantity,
+                transaction_id=transaction_id,
+                note=f"Pembatalan transaksi {transaction_code}",
+            )
+
+        updated = db.execute(
+            """
+            UPDATE transaksi
+            SET status = 'CANCELLED'
+            WHERE id = ? AND status = 'COMPLETED'
+            """,
+            (transaction_id,),
+        )
+
+        if updated.rowcount != 1:
+            raise ValueError(
+                "Status transaksi berubah. Pembatalan dibatalkan."
+            )
+
+        db.commit()
+
+        flash(
+            f"Transaksi {transaction_code} berhasil dibatalkan "
+            "dan stok telah dikembalikan.",
+            "success",
+        )
+
+    except ValueError as error:
+        db.rollback()
+        flash(str(error), "danger")
+
+    except Exception:
+        db.rollback()
+        app.logger.exception("Pembatalan transaksi gagal.")
+        flash(
+            "Pembatalan gagal karena terjadi kesalahan. "
+            "Tidak ada perubahan yang disimpan.",
+            "danger",
+        )
+
+    finally:
+        db.close()
+
+    return redirect(
+        url_for(
+            "transaksi_detail",
+            transaction_id=transaction_id,
+        )
+    )
+
 
 
 def make_excel(rows, details):
@@ -796,15 +1064,19 @@ def make_excel(rows, details):
     summary = workbook.active
     summary.title = "Ringkasan Transaksi"
     detail_sheet = workbook.create_sheet("Detail Penjualan")
-    headers = [
-        "Nomor",
-        "Kode transaksi",
-        "Tanggal",
-        "Total harga",
-        "Jumlah bayar",
-        "Kembalian",
-    ]
-    summary.append(headers)
+
+    summary.append(
+        [
+            "Nomor",
+            "Kode transaksi",
+            "Tanggal",
+            "Total harga",
+            "Jumlah bayar",
+            "Kembalian",
+            "Status",
+        ]
+    )
+
     for number, row in enumerate(rows, 1):
         summary.append(
             [
@@ -814,8 +1086,10 @@ def make_excel(rows, details):
                 row["total_harga"],
                 row["jumlah_bayar"],
                 row["kembalian"],
+                row["status"],
             ]
         )
+
     detail_sheet.append(
         [
             "Kode transaksi",
@@ -824,65 +1098,139 @@ def make_excel(rows, details):
             "Harga satuan",
             "Jumlah",
             "Subtotal",
+            "Status",
         ]
     )
+
     for row in details:
         detail_sheet.append(list(row))
+
     header_fill = PatternFill("solid", fgColor="173B63")
     thin = Side(style="thin", color="B7C4D3")
+
     for sheet in workbook.worksheets:
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
+
         for cell in sheet[1]:
             cell.font = Font(bold=True, color="FFFFFF")
             cell.fill = header_fill
             cell.border = Border(bottom=thin)
+
         for column in sheet.columns:
-            sheet.column_dimensions[get_column_letter(column[0].column)].width = min(
-                max(max(len(str(c.value or "")) for c in column) + 2, 12), 28
+            sheet.column_dimensions[
+                get_column_letter(column[0].column)
+            ].width = min(
+                max(
+                    max(len(str(cell.value or "")) for cell in column) + 2,
+                    12,
+                ),
+                28,
             )
+
         for row in sheet.iter_rows(min_row=2):
             for cell in row:
                 cell.border = Border(bottom=thin)
+
     for row in summary.iter_rows(min_row=2, min_col=4, max_col=6):
         for cell in row:
             cell.number_format = '"Rp"#,##0'
+
     for row in detail_sheet.iter_rows(min_row=2, min_col=4, max_col=4):
         row[0].number_format = '"Rp"#,##0'
+
     for row in detail_sheet.iter_rows(min_row=2, min_col=6, max_col=6):
         row[0].number_format = '"Rp"#,##0'
-    total_row = summary.max_row + 2
+
+    last_data_row = summary.max_row
+    total_row = last_data_row + 2
+
     summary.cell(total_row, 3, "Total pendapatan")
-    summary.cell(total_row, 4, f"=SUM(D2:D{summary.max_row})")
+
+    if last_data_row >= 2:
+        formula = (
+            f'=SUMIF(G2:G{last_data_row},"COMPLETED",'
+            f'D2:D{last_data_row})'
+        )
+    else:
+        formula = "=0"
+
+    summary.cell(total_row, 4, formula)
     summary.cell(total_row, 4).number_format = '"Rp"#,##0'
-    filename = "laporan_penjualan_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"
+
+    filename = (
+        "laporan_penjualan_"
+        + datetime.now().strftime("%Y%m%d_%H%M%S")
+        + ".xlsx"
+    )
+
     path = EXPORT_DIR / filename
     workbook.save(path)
-    return filename
 
+    return filename
 
 @app.route("/transaksi/export")
 def export_excel():
     code, start, end, clauses, params = transaction_filters()
-    sql = (
-        "SELECT * FROM transaksi"
-        + ((" WHERE " + " AND ".join(clauses)) if clauses else "")
-        + " ORDER BY tanggal_transaksi DESC"
-    )
     db = get_db_connection()
-    rows = db.execute(sql, params).fetchall()
-    ids = [row["id"] for row in rows]
-    details = []
-    if ids:
-        placeholders = ",".join("?" * len(ids))
-        details = db.execute(
-            f"SELECT t.kode_transaksi, t.tanggal_transaksi, d.nama_produk, d.harga_satuan, d.jumlah, d.subtotal FROM detail_transaksi d INNER JOIN transaksi t ON t.id = d.transaksi_id WHERE t.id IN ({placeholders}) ORDER BY t.tanggal_transaksi DESC",
-            ids,
-        ).fetchall()
-    db.close()
-    filename = make_excel(rows, details)
-    return send_from_directory(EXPORT_DIR, filename, as_attachment=True)
 
+    try:
+        has_status = transaction_has_status(db)
+
+        select_clause = (
+            "SELECT * FROM transaksi"
+            if has_status
+            else "SELECT *, 'COMPLETED' AS status FROM transaksi"
+        )
+
+        sql = (
+            select_clause
+            + ((" WHERE " + " AND ".join(clauses)) if clauses else "")
+            + " ORDER BY tanggal_transaksi DESC, id DESC"
+        )
+
+        rows = db.execute(sql, params).fetchall()
+        ids = [row["id"] for row in rows]
+
+        details = []
+
+        if ids:
+            placeholders = ",".join("?" * len(ids))
+            status_expression = (
+                "t.status"
+                if has_status
+                else "'COMPLETED' AS status"
+            )
+
+            details = db.execute(
+                f"""
+                SELECT
+                    t.kode_transaksi,
+                    t.tanggal_transaksi,
+                    d.nama_produk,
+                    d.harga_satuan,
+                    d.jumlah,
+                    d.subtotal,
+                    {status_expression}
+                FROM detail_transaksi d
+                INNER JOIN transaksi t
+                    ON t.id = d.transaksi_id
+                WHERE t.id IN ({placeholders})
+                ORDER BY t.tanggal_transaksi DESC
+                """,
+                ids,
+            ).fetchall()
+
+    finally:
+        db.close()
+
+    filename = make_excel(rows, details)
+
+    return send_from_directory(
+        EXPORT_DIR,
+        filename,
+        as_attachment=True,
+    )
 
 @app.route("/backup")
 def backup():
