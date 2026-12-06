@@ -89,6 +89,14 @@
                                     <span class="badge bg-success">Selesai</span>
                                     {% endif %}
                                 </small>
+                                {% if t.status == 'CANCELLED' %}
+                                <small class="d-block text-muted mt-1">
+                                    Alasan: {{ t.cancellation_reason or 'Tidak tercatat (historis)' }}
+                                </small>
+                                <small class="d-block text-muted">
+                                    Waktu: {{ t.cancelled_at or 'Tidak tercatat (historis)' }}
+                                </small>
+                                {% endif %}
                             </td>
                         </tr>
                         {% else %}

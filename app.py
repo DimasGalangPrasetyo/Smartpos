@@ -982,6 +982,32 @@ def transaksi_batal(transaction_id):
             )
         )
 
+    cancellation_reason = request.form.get(
+        "cancellation_reason",
+        "",
+    ).strip()
+
+    if not cancellation_reason:
+        flash("Alasan pembatalan wajib diisi.", "danger")
+        return redirect(
+            url_for(
+                "transaksi_detail",
+                transaction_id=transaction_id,
+            )
+        )
+
+    if len(cancellation_reason) > 500:
+        flash(
+            "Alasan pembatalan maksimal 500 karakter.",
+            "danger",
+        )
+        return redirect(
+            url_for(
+                "transaksi_detail",
+                transaction_id=transaction_id,
+            )
+        )
+
     db = get_db_connection()
 
     try:
@@ -1001,6 +1027,14 @@ def transaksi_batal(transaction_id):
         ).fetchone()
 
         transaction_code = transaction["kode_transaksi"]
+        cancelled_at = datetime.now().astimezone().isoformat(
+            timespec="seconds"
+        )
+
+        audit_note = (
+            f"Pembatalan transaksi {transaction_code}. "
+            f"Alasan: {cancellation_reason}"
+        )
 
         for product_id, quantity in quantities.items():
             record_stock_change(
@@ -1009,16 +1043,22 @@ def transaksi_batal(transaction_id):
                 "VOID_REVERSAL",
                 quantity,
                 transaction_id=transaction_id,
-                note=f"Pembatalan transaksi {transaction_code}",
+                note=audit_note,
             )
 
         updated = db.execute(
             """
             UPDATE transaksi
-            SET status = 'CANCELLED'
+            SET status = 'CANCELLED',
+                cancellation_reason = ?,
+                cancelled_at = ?
             WHERE id = ? AND status = 'COMPLETED'
             """,
-            (transaction_id,),
+            (
+                cancellation_reason,
+                cancelled_at,
+                transaction_id,
+            ),
         )
 
         if updated.rowcount != 1:
@@ -1074,6 +1114,8 @@ def make_excel(rows, details):
             "Jumlah bayar",
             "Kembalian",
             "Status",
+            "Alasan pembatalan",
+            "Waktu pembatalan",
         ]
     )
 
@@ -1087,6 +1129,8 @@ def make_excel(rows, details):
                 row["jumlah_bayar"],
                 row["kembalian"],
                 row["status"],
+                row["cancellation_reason"],
+                row["cancelled_at"],
             ]
         )
 
@@ -1099,6 +1143,8 @@ def make_excel(rows, details):
             "Jumlah",
             "Subtotal",
             "Status",
+            "Alasan pembatalan",
+            "Waktu pembatalan",
         ]
     )
 
@@ -1211,7 +1257,9 @@ def export_excel():
                     d.harga_satuan,
                     d.jumlah,
                     d.subtotal,
-                    {status_expression}
+                    {status_expression},
+                    t.cancellation_reason,
+                    t.cancelled_at
                 FROM detail_transaksi d
                 INNER JOIN transaksi t
                     ON t.id = d.transaksi_id

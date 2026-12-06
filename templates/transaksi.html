@@ -42,6 +42,8 @@
                     <th>Bayar</th>
                     <th>Kembalian</th>
                     <th>Status</th>
+                    <th>Alasan pembatalan</th>
+                    <th>Waktu pembatalan</th>
                     <th></th>
                 </tr>
             </thead>
@@ -61,6 +63,20 @@
                         {% endif %}
                     </td>
                     <td>
+                        {% if t.status == 'CANCELLED' %}
+                            {{ t.cancellation_reason or 'Tidak tercatat (historis)' }}
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if t.status == 'CANCELLED' %}
+                            {{ t.cancelled_at or 'Tidak tercatat (historis)' }}
+                        {% else %}
+                            <span class="text-muted">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
                         <a class="btn btn-sm btn-outline-primary"
                            href="{{ url_for('transaksi_detail', transaction_id=t.id) }}">
                             Detail
@@ -69,7 +85,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="7" class="text-center text-muted py-4">
+                    <td colspan="9" class="text-center text-muted py-4">
                         Belum ada transaksi.
                     </td>
                 </tr>
