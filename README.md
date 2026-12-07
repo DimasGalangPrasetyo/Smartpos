@@ -108,9 +108,10 @@ Simpan gambar pada folder `screenshots/` dengan nama file berikut:
 
 | No. | Halaman                           | File Screenshot        |
 | --- | --------------------------------- | ---------------------- |
-| 1   | <img width="365" alt="image" src="https://github.com/user-attachments/assets/3ffe3137-8c3c-4210-9676-c17811603af9" />
+| 1   | <img width="350" alt="Dashboard" src="https://github.com/user-attachments/assets/3ffe3137-8c3c-4210-9676-c17811603af9" />
                          | `dashboard.png`        |
-| 2   | <img width="365" alt="image" src="https://github.com/user-attachments/assets/0fa2c70c-6412-49ee-9561-b84dec05a5f1" />
+| 2   | <img width="350" alt="Produk" src="https://github.com/user-attachments/assets/0fa2c70c-6412-49ee-9561-b84dec05a5f1" />
+
                   | `produk.png`           |
 | 3   | Manajemen Kategori                | `kategori.png`         |
 | 4   | Kasir / Point of Sale             | `kasir.png`            |
