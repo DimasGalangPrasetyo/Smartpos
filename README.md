@@ -113,15 +113,24 @@ Simpan gambar pada folder `screenshots/` dengan nama file berikut:
 | 2   | <img width="350" alt="Produk" src="https://github.com/user-attachments/assets/0fa2c70c-6412-49ee-9561-b84dec05a5f1" />
 
                   | `produk.png`           |
-| 3   | Manajemen Kategori                | `kategori.png`         |
-| 4   | Kasir / Point of Sale             | `kasir.png`            |
-| 5   | Riwayat Transaksi                 | `transaksi.png`        |
-| 6   | Detail Transaksi                  | `transaksi-detail.png` |
-| 7   | Manajemen Inventaris              | `inventaris.png`       |
-| 8   | Stok Masuk                        | `stok-masuk.png`       |
-| 9   | Stok Keluar                       | `stok-keluar.png`      |
-| 10  | Peringatan Stok Minimum           | `low-stock.png`        |
-| 11  | Business Intelligence & Analytics | `analytics.png`        |
+| 3   | <img width="1365" height="680" alt="image" src="https://github.com/user-attachments/assets/579c14d0-de37-4a89-b532-9ca3f1824ec4" />
+               | `kategori.png`         |
+| 4   | <img width="1347" height="679" alt="image" src="https://github.com/user-attachments/assets/f336d104-7604-4bc2-9d2a-9719110c054d" />
+            | `kasir.png`            |
+| 5   | <img width="1360" height="680" alt="image" src="https://github.com/user-attachments/assets/611d1d32-6e07-4ecf-8f7b-4d90c94c377d" />
+                 | `transaksi.png`        |
+| 6   | <img width="1349" height="674" alt="image" src="https://github.com/user-attachments/assets/19ca6282-ac66-463a-b031-970205f9287c" />
+                  | `transaksi-detail.png` |
+| 7   | <img width="1350" height="674" alt="image" src="https://github.com/user-attachments/assets/8ae7901c-338e-4c62-9a2a-12b28bcff66d" />
+              | `inventaris.png`       |
+| 8   | <img width="1363" height="679" alt="image" src="https://github.com/user-attachments/assets/31104548-b7b6-473b-b8a7-007534c3034e" />
+                        | `stok-masuk.png`       |
+| 9   | <img width="1365" height="673" alt="image" src="https://github.com/user-attachments/assets/d1931958-833b-4d30-94e9-54830e5ca0fe" />
+                       | `stok-keluar.png`      |
+| 10  | <img width="1014" height="62" alt="image" src="https://github.com/user-attachments/assets/c3020edb-99a8-4a90-bbe9-2c745b4532fa" />
+           | `low-stock.png`        |
+| 11  | <img width="1347" height="675" alt="image" src="https://github.com/user-attachments/assets/b7343070-4a01-4bb5-9227-e28e9bd524a0" />
+ | `analytics.png`        |
 
 Struktur folder:
 
