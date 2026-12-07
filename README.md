@@ -108,7 +108,8 @@ Simpan gambar pada folder `screenshots/` dengan nama file berikut:
 
 | No. | Halaman                           | File Screenshot        |
 | --- | --------------------------------- | ---------------------- |
-| 1   | Dashboard                         | `dashboard.png`        |
+| 1   | <img width="1365" height="680" alt="image" src="https://github.com/user-attachments/assets/3ffe3137-8c3c-4210-9676-c17811603af9" />
+                         | `dashboard.png`        |
 | 2   | Manajemen Produk                  | `produk.png`           |
 | 3   | Manajemen Kategori                | `kategori.png`         |
 | 4   | Kasir / Point of Sale             | `kasir.png`            |
