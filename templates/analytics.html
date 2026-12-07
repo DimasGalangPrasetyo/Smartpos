@@ -1,0 +1,368 @@
+{% extends 'base.html' %} {% block content %}
+<div
+  class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"
+>
+  <div>
+    <h2 class="mb-1">Business Intelligence & Analytics</h2>
+    <p class="text-muted mb-0">
+      Ringkasan penjualan, persediaan, dan performa bisnis.
+    </p>
+  </div>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i> Dashboard
+  </a>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label">Tanggal mulai</label>
+        <input
+          type="date"
+          class="form-control"
+          name="mulai"
+          value="{{ start }}"
+          required
+        />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Tanggal akhir</label>
+        <input
+          type="date"
+          class="form-control"
+          name="sampai"
+          value="{{ end }}"
+          required
+        />
+      </div>
+      <div class="col-md-4">
+        <button class="btn btn-primary w-100" type="submit">
+          <i class="bi bi-funnel"></i> Terapkan Filter
+        </button>
+      </div>
+    </form>
+    <small class="text-muted d-block mt-2">
+      Periode pembanding: {{ analytics.previous_start }} sampai {{
+      analytics.previous_end }}
+    </small>
+  </div>
+</div>
+
+{% if not analytics.has_stock_threshold %}
+<div class="alert alert-warning">
+  Database utama belum menerapkan migration 005. Analisis stok sementara
+  menggunakan batas minimum default 5 unit, bukan batas minimum individual
+  produk.
+</div>
+{% endif %}
+
+<h5 class="mb-3">Sales Analytics</h5>
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Penjualan Bersih</small>
+      <h3>{{ analytics.net_sales|rupiah }}</h3>
+      <small class="text-muted">
+        {% if analytics.sales_change_percent is none %} Belum ada data
+        pembanding {% elif analytics.sales_change_percent > 0 %}
+        <span class="text-success">
+          Naik {{ "%.1f"|format(analytics.sales_change_percent) }}%
+        </span>
+        {% elif analytics.sales_change_percent < 0 %}
+        <span class="text-danger">
+          Turun {{ "%.1f"|format(analytics.sales_change_percent|abs) }}%
+        </span>
+        {% else %} Tidak berubah dari periode sebelumnya {% endif %}
+      </small>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Transaksi Selesai</small>
+      <h3>{{ analytics.transaction_count }}</h3>
+      <small class="text-muted">Transaksi berstatus COMPLETED</small>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Rata-rata Transaksi</small>
+      <h3>{{ analytics.average_transaction|rupiah }}</h3>
+      <small class="text-muted">Penjualan bersih per transaksi</small>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Total Diskon</small>
+      <h3>{{ analytics.total_discount|rupiah }}</h3>
+      <small class="text-muted">
+        Produk {{ analytics.product_discount|rupiah }} | Transaksi {{
+        analytics.transaction_discount|rupiah }}
+      </small>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header fw-semibold">Tren Penjualan Bersih</div>
+      <div class="card-body">
+        <div style="height: 310px">
+          <canvas
+            id="salesTrendChart"
+            data-labels="{{ analytics.chart_labels|tojson|forceescape }}"
+            data-values="{{ analytics.chart_values|tojson|forceescape }}"
+          ></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header fw-semibold">Ringkasan Periode</div>
+      <div class="card-body">
+        <div class="d-flex justify-content-between mb-3">
+          <span class="text-muted">Penjualan kotor</span>
+          <strong>{{ analytics.gross_sales|rupiah }}</strong>
+        </div>
+        <div class="d-flex justify-content-between mb-3">
+          <span class="text-muted">Penjualan bersih</span>
+          <strong>{{ analytics.net_sales|rupiah }}</strong>
+        </div>
+        <div class="d-flex justify-content-between mb-3">
+          <span class="text-muted">Total diskon</span>
+          <strong>{{ analytics.total_discount|rupiah }}</strong>
+        </div>
+        <div class="d-flex justify-content-between mb-3">
+          <span class="text-muted">Periode pembanding</span>
+          <strong>{{ analytics.previous_sales|rupiah }}</strong>
+        </div>
+        <hr />
+        <div class="d-flex justify-content-between">
+          <span class="text-muted">Transaksi dibatalkan</span>
+          <strong class="text-danger">{{ analytics.cancelled_count }}</strong>
+        </div>
+        <div class="d-flex justify-content-between mt-2">
+          <span class="text-muted">Nilai transaksi batal</span>
+          <strong>{{ analytics.cancelled_value|rupiah }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h5 class="mb-3">Produk Terlaris</h5>
+<div class="card mb-4">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th style="width: 60px">#</th>
+          <th>Produk</th>
+          <th class="text-end">Kuantitas Terjual</th>
+          <th class="text-end">Subtotal Produk</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in analytics.top_products %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ p.nama_produk }}</td>
+          <td class="text-end">{{ p.quantity_sold }}</td>
+          <td class="text-end">{{ p.product_revenue|rupiah }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="4" class="text-center text-muted py-4">
+            Belum ada penjualan selesai pada periode ini.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer text-muted small">
+    Subtotal produk telah memperhitungkan diskon produk. Diskon tingkat
+    transaksi tidak dialokasikan ke masing-masing produk.
+  </div>
+</div>
+
+<h5 class="mb-3">Inventory Insights</h5>
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Jenis Produk</small>
+      <h3>{{ analytics.inventory.total_products }}</h3>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Total Unit Stok</small>
+      <h3>{{ analytics.inventory.total_stock }}</h3>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Produk Stok Menipis</small>
+      <h3>{{ analytics.inventory.low_stock }}</h3>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card stat h-100">
+      <small>Produk Stok Habis</small>
+      <h3>{{ analytics.inventory.out_of_stock }}</h3>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header fw-semibold">Produk dengan Stok Terendah</div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Produk</th>
+              <th class="text-end">Stok</th>
+              <th class="text-end">Minimum</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in analytics.lowest_stock %}
+            <tr>
+              <td>
+                <div class="fw-semibold">{{ p.nama_produk }}</div>
+                <small class="text-muted">{{ p.nama_kategori }}</small>
+              </td>
+              <td class="text-end">
+                {% if p.stok == 0 %}
+                <span class="badge text-bg-danger">Habis</span>
+                {% elif p.stok <= p.stok_minimum %}
+                <span class="badge text-bg-warning">{{ p.stok }}</span>
+                {% else %} {{ p.stok }} {% endif %}
+              </td>
+              <td class="text-end">{{ p.stok_minimum }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="3" class="text-center text-muted py-4">
+                Tidak ada data produk.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header fw-semibold">Pergerakan Persediaan</div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Jenis</th>
+              <th class="text-end">Jumlah Catatan</th>
+              <th class="text-end">Perubahan Bersih</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in analytics.movements %}
+            <tr>
+              <td>{{ m.movement_type }}</td>
+              <td class="text-end">{{ m.movement_count }}</td>
+              <td class="text-end">
+                {% if m.net_quantity > 0 %}+{% endif %} {{ m.net_quantity }}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="3" class="text-center text-muted py-4">
+                Tidak ada pergerakan stok pada periode ini.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header fw-semibold">Business Performance Summary</div>
+  <div class="card-body">
+    <p class="mb-2">
+      Selama periode <strong>{{ start }}</strong> sampai
+      <strong>{{ end }}</strong>, SmartPOS mencatat
+      <strong>{{ analytics.transaction_count }}</strong> transaksi selesai
+      dengan penjualan bersih <strong>{{ analytics.net_sales|rupiah }}</strong>.
+    </p>
+    <p class="mb-0">
+      Terdapat <strong>{{ analytics.cancelled_count }}</strong> transaksi
+      dibatalkan. Total diskon produk dan transaksi tercatat sebesar
+      <strong>{{ analytics.total_discount|rupiah }}</strong>.
+    </p>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  (() => {
+    const canvas = document.getElementById("salesTrendChart");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    const labels = JSON.parse(canvas.dataset.labels || "[]");
+    const values = JSON.parse(canvas.dataset.values || "[]");
+
+    new Chart(canvas, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Penjualan bersih",
+            data: values,
+            borderColor: "#244C3A",
+            backgroundColor: "rgba(79, 128, 97, 0.14)",
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: 3,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { intersect: false, mode: "index" },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (context) =>
+                "Rp" + new Intl.NumberFormat("id-ID").format(context.parsed.y),
+            },
+          },
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (value) =>
+                "Rp" +
+                new Intl.NumberFormat("id-ID", {
+                  notation: "compact",
+                }).format(value),
+            },
+          },
+        },
+      },
+    });
+  })();
+</script>
+{% endblock %}

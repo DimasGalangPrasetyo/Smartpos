@@ -1,10 +1,11 @@
 import hmac
+import json
 import os
 import secrets
-import re
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+
 from flask import (
     Flask,
     flash,
@@ -15,10 +16,16 @@ from flask import (
     session,
     url_for,
 )
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill, Border, Side
+from openpyxl import Workbook
+from openpyxl.styles import Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
-from database import get_db_connection, DATABASE_PATH, BASE_DIR
+
+from analytics import build_analytics
+from database import BASE_DIR, get_db_connection
+from pricing import (
+    calculate_line_pricing,
+    calculate_transaction_pricing,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SMARTPOS_SECRET_KEY", "smartpos-development-key")
@@ -68,7 +75,7 @@ def record_stock_change(
         raise ValueError("Jenis pergerakan stok tidak valid.")
 
     if not isinstance(quantity_change, int):
-        raise ValueError("Perubahan stok harus berupa bilangan bulat.")
+        raise ValueError("Perubahan stok harus berupa bilangan bulat.")  # noqa: TRY004
 
     product = db.execute(
         "SELECT id, stok FROM produk WHERE id = ?",
@@ -101,9 +108,10 @@ def record_stock_change(
         if quantity_change >= 0 or transaction_id is None:
             raise ValueError("Pergerakan penjualan tidak valid.")
 
-    elif movement_type == "VOID_REVERSAL":
-        if quantity_change <= 0 or transaction_id is None:
-            raise ValueError("Pembatalan penjualan tidak valid.")
+    elif movement_type == "VOID_REVERSAL" and (
+        quantity_change <= 0 or transaction_id is None
+    ):
+        raise ValueError("Pembatalan penjualan tidak valid.")
 
     updated = db.execute(
         """
@@ -195,21 +203,17 @@ def check_transaction_cancellation(db, transaction_id):
     if reversals:
         return False, "Transaksi sudah memiliki catatan pembatalan.", {}
 
-    expected = {
-        row["produk_id"]: row["quantity"]
-        for row in details
-    }
+    expected = {row["produk_id"]: row["quantity"] for row in details}
 
-    recorded = {
-        row["product_id"]: row["quantity"]
-        for row in sales
-    }
+    recorded = {row["product_id"]: row["quantity"] for row in sales}
 
     if expected != recorded:
         return (
             False,
-            "Ledger penjualan tidak cocok dengan detail transaksi. "
-            "Pembatalan ditolak untuk menjaga konsistensi stok.",
+            (
+                "Ledger penjualan tidak cocok dengan detail transaksi. "
+                "Pembatalan ditolak untuk menjaga konsistensi stok."
+            ),
             {},
         )
 
@@ -219,9 +223,7 @@ def check_transaction_cancellation(db, transaction_id):
 def transaction_has_status(db):
     """Memeriksa apakah tabel transaksi memiliki kolom status."""
 
-    columns = db.execute(
-        "PRAGMA table_info(transaksi)"
-    ).fetchall()
+    columns = db.execute("PRAGMA table_info(transaksi)").fetchall()
 
     return any(column["name"] == "status" for column in columns)
 
@@ -231,18 +233,16 @@ def dashboard():
     db = get_db_connection()
 
     try:
-        stats = db.execute(
-            """
+        stats = db.execute("""
             SELECT
                 COUNT(*) AS total_produk,
                 COALESCE(SUM(stok), 0) AS total_stok
             FROM produk
-            """
-        ).fetchone()
+        """).fetchone()
 
         today = datetime.now().strftime("%Y-%m-%d")
-        has_status = transaction_has_status(db)
 
+        has_status = transaction_has_status(db)
         status_filter = " AND status = 'COMPLETED'" if has_status else ""
 
         today_stats = db.execute(
@@ -256,13 +256,18 @@ def dashboard():
             (today,),
         ).fetchone()
 
+        product_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(produk)")
+        }
+        minimum_expr = "p.stok_minimum" if "stok_minimum" in product_columns else "5"
+
         low_stock = db.execute(
-            """
-            SELECT p.*, k.nama_kategori
+            f"""
+            SELECT p.*, k.nama_kategori, {minimum_expr} AS stok_minimum
             FROM produk p
             INNER JOIN kategori k ON k.id = p.kategori_id
-            WHERE p.stok <= 5
-            ORDER BY p.stok, p.nama_produk
+            WHERE p.stok <= {minimum_expr}
+            ORDER BY p.stok ASC, p.nama_produk ASC
             """
         ).fetchall()
 
@@ -273,8 +278,7 @@ def dashboard():
         )
 
         latest = db.execute(
-            latest_select
-            + " ORDER BY tanggal_transaksi DESC, id DESC LIMIT 5"
+            latest_select + " ORDER BY tanggal_transaksi DESC, id DESC LIMIT 5"
         ).fetchall()
 
     finally:
@@ -287,6 +291,7 @@ def dashboard():
         low_stock=low_stock,
         latest=latest,
     )
+
 
 @app.route("/kategori")
 def kategori():
@@ -362,38 +367,59 @@ def produk():
     category = request.args.get("kategori", "")
     low = request.args.get("stok_rendah", "")
     sort = request.args.get("sort", "nama")
+
     allowed = {
         "nama": "p.nama_produk ASC",
         "harga_asc": "p.harga ASC",
         "harga_desc": "p.harga DESC",
         "stok": "p.stok ASC",
     }
-    clauses, params = [], []
+
+    clauses = []
+    params = []
+
     if keyword:
         clauses.append("(p.kode_produk LIKE ? OR p.nama_produk LIKE ?)")
-        params += [f"%{keyword}%", f"%{keyword}%"]
+        params.extend([f"%{keyword}%", f"%{keyword}%"])
+
     if category.isdigit():
         clauses.append("p.kategori_id = ?")
         params.append(int(category))
+
     if low:
-        clauses.append("p.stok <= 5")
-    sql = "SELECT p.*, k.nama_kategori FROM produk p INNER JOIN kategori k ON p.kategori_id = k.id"
+        clauses.append("p.stok <= p.stok_minimum")
+
+    sql = """
+        SELECT p.*, k.nama_kategori
+        FROM produk p
+        INNER JOIN kategori k ON p.kategori_id = k.id
+    """
+
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
+
     sql += " ORDER BY " + allowed.get(sort, allowed["nama"])
+
     db = get_db_connection()
-    products = db.execute(sql, params).fetchall()
-    categories = db.execute("SELECT * FROM kategori ORDER BY nama_kategori").fetchall()
-    db.close()
-    return render_template(
-        "produk.html",
-        products=products,
-        categories=categories,
-        q=keyword,
-        selected_category=category,
-        low=low,
-        sort=sort,
-    )
+
+    try:
+        products = db.execute(sql, params).fetchall()
+
+        categories = db.execute(
+            "SELECT * FROM kategori ORDER BY nama_kategori"
+        ).fetchall()
+
+        return render_template(
+            "produk.html",
+            products=products,
+            categories=categories,
+            q=keyword,
+            selected_category=category,
+            low=low,
+            sort=sort,
+        )
+    finally:
+        db.close()
 
 
 @app.route("/produk/tambah", methods=["GET", "POST"])
@@ -409,6 +435,11 @@ def produk_tambah():
         category = read_int(request.form, "kategori_id", "Kategori", 1)
         price = read_int(request.form, "harga", "Harga")
         stock = read_int(request.form, "stok", "Stok")
+        stock_threshold = read_int(
+            request.form,
+            "stok_minimum",
+            "Batas minimum stok",
+        )
 
         if not code or not name:
             raise ValueError("Kode dan nama produk wajib diisi.")
@@ -419,11 +450,22 @@ def produk_tambah():
         cursor = db.execute(
             """
             INSERT INTO produk (
-                kode_produk, nama_produk, kategori_id, harga, stok
+                kode_produk,
+                nama_produk,
+                kategori_id,
+                harga,
+                stok,
+                stok_minimum
             )
-            VALUES (?, ?, ?, ?, 0)
+            VALUES (?, ?, ?, ?, 0, ?)
             """,
-            (code, name, category, price),
+            (
+                code,
+                name,
+                category,
+                price,
+                stock_threshold,
+            ),
         )
 
         product_id = cursor.lastrowid
@@ -477,6 +519,11 @@ def produk_edit(product_id):
         name = request.form.get("nama_produk", "").strip()
         category = read_int(request.form, "kategori_id", "Kategori", 1)
         price = read_int(request.form, "harga", "Harga")
+        stock_threshold = read_int(
+            request.form,
+            "stok_minimum",
+            "Batas minimum stok",
+        )
 
         if not name:
             raise ValueError("Nama produk wajib diisi.")
@@ -486,10 +533,19 @@ def produk_edit(product_id):
         updated = db.execute(
             """
             UPDATE produk
-            SET nama_produk = ?, kategori_id = ?, harga = ?
+            SET nama_produk = ?,
+                kategori_id = ?,
+                harga = ?,
+                stok_minimum = ?
             WHERE id = ?
             """,
-            (name, category, price, product_id),
+            (
+                name,
+                category,
+                price,
+                stock_threshold,
+                product_id,
+            ),
         )
 
         if updated.rowcount != 1:
@@ -502,10 +558,12 @@ def produk_edit(product_id):
     except (ValueError, sqlite3.IntegrityError) as error:
         db.rollback()
         flash("Gagal mengubah produk: " + str(error), "danger")
+
         product = db.execute(
             "SELECT * FROM produk WHERE id = ?",
             (product_id,),
         ).fetchone()
+
         return product_form(product) if product else redirect(url_for("produk"))
 
     finally:
@@ -542,7 +600,11 @@ def checkout():
 
     try:
         items = request.form.get("items", "")
-        payment = read_int(request.form, "jumlah_bayar", "Jumlah pembayaran")
+        payment = read_int(
+            request.form,
+            "jumlah_bayar",
+            "Jumlah pembayaran",
+        )
 
         requested = {}
 
@@ -566,10 +628,58 @@ def checkout():
         if not requested:
             raise ValueError("Keranjang masih kosong.")
 
+        try:
+            raw_product_discounts = json.loads(
+                request.form.get("product_discounts", "{}")
+            )
+        except (json.JSONDecodeError, TypeError):
+            raise ValueError("Format diskon produk tidak valid.")
+
+        if not isinstance(raw_product_discounts, dict):
+            raise ValueError("Data diskon produk tidak valid.")  # noqa: TRY004
+
+        product_discounts = {}
+
+        for raw_pid, config in raw_product_discounts.items():
+            if not isinstance(raw_pid, str) or not raw_pid.isdigit():
+                raise ValueError("ID produk pada diskon tidak valid.")
+
+            pid = int(raw_pid)
+
+            if pid not in requested:
+                raise ValueError("Diskon diberikan kepada produk di luar keranjang.")
+
+            if not isinstance(config, dict):
+                raise ValueError("Konfigurasi diskon produk tidak valid.")  # noqa: TRY004
+
+            if set(config) != {"type", "value"}:
+                raise ValueError("Format konfigurasi diskon tidak valid.")
+
+            product_discounts[pid] = config
+
+        transaction_discount_type = request.form.get(
+            "transaction_discount_type",
+            "NONE",
+        )
+
+        raw_transaction_discount_value = request.form.get(
+            "transaction_discount_value"
+        )
+
+        if transaction_discount_type == "NONE" and raw_transaction_discount_value in (None, ""):
+            transaction_discount_value = 0
+        else:
+            transaction_discount_value = read_int(
+                request.form,
+                "transaction_discount_value",
+                "Nilai diskon transaksi",
+            )
+
         db = get_db_connection()
         db.execute("BEGIN IMMEDIATE")
 
         verified = []
+        line_pricings = []
 
         for pid, qty in requested.items():
             product = db.execute(
@@ -583,9 +693,34 @@ def checkout():
             if product["stok"] < qty:
                 raise ValueError(f"Stok {product['nama_produk']} tidak mencukupi.")
 
-            verified.append((product, qty))
+            config = product_discounts.get(
+                pid,
+                {"type": "NONE", "value": 0},
+            )
 
-        total = sum(product["harga"] * qty for product, qty in verified)
+            line_pricing = calculate_line_pricing(
+                unit_price=product["harga"],
+                quantity=qty,
+                discount_type=config["type"],
+                discount_value=config["value"],
+            )
+
+            verified.append((product, qty))
+            line_pricings.append(line_pricing)
+
+        gross_subtotal = sum(pricing.gross_subtotal for pricing in line_pricings)
+
+        subtotal_after_product_discounts = sum(
+            pricing.subtotal_after_discount for pricing in line_pricings
+        )
+
+        transaction_pricing = calculate_transaction_pricing(
+            subtotal_after_product_discounts=(subtotal_after_product_discounts),
+            discount_type=transaction_discount_type,
+            discount_value=transaction_discount_value,
+        )
+
+        total = transaction_pricing.total_after_discount
 
         if payment < total:
             raise ValueError("Uang pembayaran kurang dari total transaksi.")
@@ -602,9 +737,13 @@ def checkout():
                 tanggal_transaksi,
                 total_harga,
                 jumlah_bayar,
-                kembalian
+                kembalian,
+                subtotal_before_discount,
+                discount_type,
+                discount_value,
+                discount_amount
             )
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 code,
@@ -612,14 +751,19 @@ def checkout():
                 total,
                 payment,
                 payment - total,
+                gross_subtotal,
+                transaction_pricing.discount_type,
+                transaction_pricing.discount_value,
+                transaction_pricing.discount_amount,
             ),
         )
 
         transaction_id = cursor.lastrowid
 
-        for product, qty in verified:
-            subtotal = product["harga"] * qty
-
+        for (product, qty), line_pricing in zip(
+            verified,
+            line_pricings,
+        ):
             db.execute(
                 """
                 INSERT INTO detail_transaksi (
@@ -628,17 +772,25 @@ def checkout():
                     nama_produk,
                     harga_satuan,
                     jumlah,
-                    subtotal
+                    subtotal,
+                    discount_type,
+                    discount_value,
+                    discount_amount,
+                    subtotal_after_discount
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     transaction_id,
                     product["id"],
                     product["nama_produk"],
-                    product["harga"],
-                    qty,
-                    subtotal,
+                    line_pricing.unit_price,
+                    line_pricing.quantity,
+                    line_pricing.gross_subtotal,
+                    line_pricing.discount_type,
+                    line_pricing.discount_value,
+                    line_pricing.discount_amount,
+                    line_pricing.subtotal_after_discount,
                 ),
             )
 
@@ -662,7 +814,7 @@ def checkout():
             )
         )
 
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         if db is not None:
             db.rollback()
 
@@ -674,6 +826,45 @@ def checkout():
             db.close()
 
 
+
+
+@app.route("/analitik")
+def analytics():
+    today = datetime.now().date()
+    default_start = today - timedelta(days=29)
+
+    try:
+        start_date = (
+            datetime.strptime(request.args.get("mulai", default_start.isoformat()), "%Y-%m-%d").date()
+        )
+        end_date = (
+            datetime.strptime(request.args.get("sampai", today.isoformat()), "%Y-%m-%d").date()
+        )
+
+        if start_date > end_date:
+            raise ValueError("Tanggal mulai tidak boleh melewati tanggal akhir.")
+
+        if (end_date - start_date).days > 365:
+            raise ValueError("Rentang analitik maksimal 366 hari.")
+
+    except ValueError as exc:
+        flash(str(exc) or "Format tanggal tidak valid.", "danger")
+        return redirect(url_for("analytics"))
+
+    db = get_db_connection()
+    try:
+        analytics_data = build_analytics(db, start_date, end_date)
+    finally:
+        db.close()
+
+    return render_template(
+        "analytics.html",
+        analytics=analytics_data,
+        start=start_date.isoformat(),
+        end=end_date.isoformat(),
+    )
+
+
 @app.route("/inventaris")
 def inventaris():
     db = get_db_connection()
@@ -683,7 +874,20 @@ def inventaris():
             SELECT
                 COUNT(*) AS total_produk,
                 COALESCE(SUM(stok), 0) AS total_stok,
-                SUM(CASE WHEN stok = 0 THEN 1 ELSE 0 END) AS stok_kosong
+                COALESCE(
+                    SUM(CASE WHEN stok = 0 THEN 1 ELSE 0 END),
+                    0
+                ) AS stok_kosong,
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN stok > 0 AND stok <= stok_minimum
+                            THEN 1
+                            ELSE 0
+                        END
+                    ),
+                    0
+                ) AS stok_menipis
             FROM produk
             """).fetchone()
 
@@ -908,6 +1112,7 @@ def transaksi():
         end=end,
     )
 
+
 @app.route("/transaksi/<int:transaction_id>")
 def transaksi_detail(transaction_id):
     db = get_db_connection()
@@ -932,10 +1137,12 @@ def transaksi_detail(transaction_id):
             (transaction_id,),
         ).fetchall()
 
+        product_discount_total = sum(detail["discount_amount"] for detail in details)
+
         transaction_status = "COMPLETED"
         can_cancel = False
 
-        if "status" in transaction.keys():
+        if "status" in transaction.keys():  # noqa: SIM118
             transaction_status = transaction["status"]
 
             can_cancel, _, _ = check_transaction_cancellation(
@@ -958,6 +1165,7 @@ def transaksi_detail(transaction_id):
         transaction_status=transaction_status,
         can_cancel=can_cancel,
         csrf_token=csrf_token,
+        product_discount_total=product_discount_total,
     )
 
 
@@ -1027,9 +1235,7 @@ def transaksi_batal(transaction_id):
         ).fetchone()
 
         transaction_code = transaction["kode_transaksi"]
-        cancelled_at = datetime.now().astimezone().isoformat(
-            timespec="seconds"
-        )
+        cancelled_at = datetime.now().astimezone().isoformat(timespec="seconds")
 
         audit_note = (
             f"Pembatalan transaksi {transaction_code}. "
@@ -1062,9 +1268,7 @@ def transaksi_batal(transaction_id):
         )
 
         if updated.rowcount != 1:
-            raise ValueError(
-                "Status transaksi berubah. Pembatalan dibatalkan."
-            )
+            raise ValueError("Status transaksi berubah. Pembatalan dibatalkan.")
 
         db.commit()
 
@@ -1098,19 +1302,32 @@ def transaksi_batal(transaction_id):
     )
 
 
-
 def make_excel(rows, details):
     workbook = Workbook()
     summary = workbook.active
     summary.title = "Ringkasan Transaksi"
     detail_sheet = workbook.create_sheet("Detail Penjualan")
 
+    # Akumulasi diskon produk berdasarkan kode transaksi.
+    product_discounts = {}
+
+    for row in details:
+        code = row["kode_transaksi"]
+        product_discounts[code] = (
+            product_discounts.get(code, 0) + row["product_discount_amount"]
+        )
+
     summary.append(
         [
             "Nomor",
             "Kode transaksi",
             "Tanggal",
-            "Total harga",
+            "Subtotal sebelum diskon",
+            "Total diskon produk",
+            "Jenis diskon transaksi",
+            "Nilai diskon transaksi",
+            "Nominal diskon transaksi",
+            "Total akhir",
             "Jumlah bayar",
             "Kembalian",
             "Status",
@@ -1125,6 +1342,11 @@ def make_excel(rows, details):
                 number,
                 row["kode_transaksi"],
                 row["tanggal_transaksi"],
+                row["subtotal_before_discount"],
+                product_discounts.get(row["kode_transaksi"], 0),
+                row["discount_type"],
+                row["discount_value"],
+                row["discount_amount"],
                 row["total_harga"],
                 row["jumlah_bayar"],
                 row["kembalian"],
@@ -1141,7 +1363,11 @@ def make_excel(rows, details):
             "Nama produk",
             "Harga satuan",
             "Jumlah",
-            "Subtotal",
+            "Subtotal sebelum diskon",
+            "Jenis diskon produk",
+            "Nilai diskon produk",
+            "Nominal diskon produk",
+            "Subtotal setelah diskon",
             "Status",
             "Alasan pembatalan",
             "Waktu pembatalan",
@@ -1149,7 +1375,23 @@ def make_excel(rows, details):
     )
 
     for row in details:
-        detail_sheet.append(list(row))
+        detail_sheet.append(
+            [
+                row["kode_transaksi"],
+                row["tanggal_transaksi"],
+                row["nama_produk"],
+                row["harga_satuan"],
+                row["jumlah"],
+                row["subtotal"],
+                row["product_discount_type"],
+                row["product_discount_value"],
+                row["product_discount_amount"],
+                row["subtotal_after_discount"],
+                row["status"],
+                row["cancellation_reason"],
+                row["cancelled_at"],
+            ]
+        )
 
     header_fill = PatternFill("solid", fgColor="173B63")
     thin = Side(style="thin", color="B7C4D3")
@@ -1164,60 +1406,60 @@ def make_excel(rows, details):
             cell.border = Border(bottom=thin)
 
         for column in sheet.columns:
-            sheet.column_dimensions[
-                get_column_letter(column[0].column)
-            ].width = min(
+            sheet.column_dimensions[get_column_letter(column[0].column)].width = min(
                 max(
                     max(len(str(cell.value or "")) for cell in column) + 2,
                     12,
                 ),
-                28,
+                30,
             )
 
         for row in sheet.iter_rows(min_row=2):
             for cell in row:
                 cell.border = Border(bottom=thin)
 
-    for row in summary.iter_rows(min_row=2, min_col=4, max_col=6):
-        for cell in row:
-            cell.number_format = '"Rp"#,##0'
+    # Format mata uang pada ringkasan.
+    for column_index in (4, 5, 8, 9, 10, 11):
+        for row in summary.iter_rows(
+            min_row=2,
+            min_col=column_index,
+            max_col=column_index,
+        ):
+            row[0].number_format = '"Rp"#,##0'
 
-    for row in detail_sheet.iter_rows(min_row=2, min_col=4, max_col=4):
-        row[0].number_format = '"Rp"#,##0'
-
-    for row in detail_sheet.iter_rows(min_row=2, min_col=6, max_col=6):
-        row[0].number_format = '"Rp"#,##0'
+    # Format mata uang pada detail penjualan.
+    for column_index in (4, 6, 9, 10):
+        for row in detail_sheet.iter_rows(
+            min_row=2,
+            min_col=column_index,
+            max_col=column_index,
+        ):
+            row[0].number_format = '"Rp"#,##0'
 
     last_data_row = summary.max_row
     total_row = last_data_row + 2
 
-    summary.cell(total_row, 3, "Total pendapatan")
+    summary.cell(total_row, 8, "Total pendapatan")
 
     if last_data_row >= 2:
-        formula = (
-            f'=SUMIF(G2:G{last_data_row},"COMPLETED",'
-            f'D2:D{last_data_row})'
-        )
+        formula = f'=SUMIF(L2:L{last_data_row},"COMPLETED",' f"I2:I{last_data_row})"
     else:
         formula = "=0"
 
-    summary.cell(total_row, 4, formula)
-    summary.cell(total_row, 4).number_format = '"Rp"#,##0'
+    summary.cell(total_row, 9, formula)
+    summary.cell(total_row, 9).number_format = '"Rp"#,##0'
 
-    filename = (
-        "laporan_penjualan_"
-        + datetime.now().strftime("%Y%m%d_%H%M%S")
-        + ".xlsx"
-    )
+    filename = "laporan_penjualan_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".xlsx"
 
     path = EXPORT_DIR / filename
     workbook.save(path)
 
     return filename
 
+
 @app.route("/transaksi/export")
 def export_excel():
-    code, start, end, clauses, params = transaction_filters()
+    _, _, _, clauses, params = transaction_filters()
     db = get_db_connection()
 
     try:
@@ -1242,11 +1484,7 @@ def export_excel():
 
         if ids:
             placeholders = ",".join("?" * len(ids))
-            status_expression = (
-                "t.status"
-                if has_status
-                else "'COMPLETED' AS status"
-            )
+            status_expression = "t.status" if has_status else "'COMPLETED' AS status"
 
             details = db.execute(
                 f"""
@@ -1257,6 +1495,10 @@ def export_excel():
                     d.harga_satuan,
                     d.jumlah,
                     d.subtotal,
+                    d.discount_type AS product_discount_type,
+                    d.discount_value AS product_discount_value,
+                    d.discount_amount AS product_discount_amount,
+                    d.subtotal_after_discount,
                     {status_expression},
                     t.cancellation_reason,
                     t.cancelled_at
@@ -1264,7 +1506,7 @@ def export_excel():
                 INNER JOIN transaksi t
                     ON t.id = d.transaksi_id
                 WHERE t.id IN ({placeholders})
-                ORDER BY t.tanggal_transaksi DESC
+                ORDER BY t.tanggal_transaksi DESC, t.id DESC, d.id ASC
                 """,
                 ids,
             ).fetchall()
@@ -1279,6 +1521,7 @@ def export_excel():
         filename,
         as_attachment=True,
     )
+
 
 @app.route("/backup")
 def backup():

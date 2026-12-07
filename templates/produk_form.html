@@ -1,5 +1,11 @@
 {% extends 'base.html' %} {% block content %}
-<h2 class="mb-3">{{ 'Edit' if product else 'Tambah' }} Produk</h2>
+
+<div class="mb-4">
+  <h2 class="mb-1">{{ 'Edit' if product else 'Tambah' }} Produk</h2>
+  <p class="text-muted mb-0">
+    Kelola informasi produk dan batas minimum persediaan.
+  </p>
+</div>
 
 <div class="card col-lg-8">
   <div class="card-body">
@@ -36,20 +42,11 @@
           <select name="kategori_id" class="form-select" required>
             <option value="">Pilih kategori</option>
             {% for c in categories %}
-            <option
-              value="{{ c.id }}"
-              {%
-              if
-              product
-              and
-              product.kategori_id=""
-              ="c.id"
-              %}selected{%
-              endif
-              %}
-            >
-              {{ c.nama_kategori }}
-            </option>
+              {% if product and product.kategori_id == c.id %}
+                <option value="{{ c.id }}" selected>{{ c.nama_kategori }}</option>
+              {% else %}
+                <option value="{{ c.id }}">{{ c.nama_kategori }}</option>
+              {% endif %}
             {% endfor %}
           </select>
         </div>
@@ -66,14 +63,29 @@
           />
         </div>
 
-        {% if product %}
         <div class="col-md-4">
+          <label class="form-label">Batas Minimum Stok</label>
+          <input
+            name="stok_minimum"
+            type="number"
+            min="0"
+            class="form-control"
+            required
+            value="{{ product.stok_minimum if product else 5 }}"
+          />
+          <div class="form-text">
+            Peringatan muncul saat stok sama dengan atau di bawah nilai ini.
+          </div>
+        </div>
+
+        {% if product %}
+        <div class="col-md-6">
           <label class="form-label">Stok Saat Ini</label>
           <input class="form-control" value="{{ product.stok }}" readonly />
           <div class="form-text">Ubah stok melalui menu Inventaris.</div>
         </div>
         {% else %}
-        <div class="col-md-4">
+        <div class="col-md-6">
           <label class="form-label">Stok Awal</label>
           <input
             name="stok"
@@ -88,10 +100,11 @@
       </div>
 
       <div class="mt-4">
-        <button class="btn btn-primary">Simpan</button>
-        <a class="btn btn-light" href="{{ url_for('produk') }}">Batal</a>
+        <button type="submit" class="btn btn-primary">Simpan</button>
+        <a class="btn btn-light" href="{{ url_for('produk') }}"> Batal </a>
       </div>
     </form>
   </div>
 </div>
+
 {% endblock %}

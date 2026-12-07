@@ -1,59 +1,154 @@
 # SmartPOS
 
-SmartPOS adalah aplikasi Point of Sale sederhana berbahasa Indonesia untuk praktikum Flask dan SQLite. Fokusnya adalah CRUD, parameterized query, JOIN, transaksi database, ekspor Excel, dan backup database.
+## 1. About SmartPOS
 
-## Pembelajaran dan teknologi
+SmartPOS adalah aplikasi Point of Sale (POS) berbasis web untuk membantu proses pengelolaan produk, transaksi penjualan, dan pemantauan persediaan.
 
-Mahasiswa mempraktikkan SQLite langsung melalui `sqlite3`, Flask, Jinja2, Bootstrap 5, JavaScript Vanilla, dan OpenPyXL. Tidak ada ORM, SQLAlchemy, autentikasi, Node.js, atau database server.
+Proyek ini dikembangkan menggunakan Flask dan SQLite dengan penambahan beberapa fitur untuk meningkatkan pengelolaan stok, transaksi, harga, dan informasi bisnis.
 
-## Instalasi dan menjalankan
+## 2. Developer identity
 
-Windows:
+| Nama                   | NIM       |
+| ---------------------- | --------- |
+| Dimas Galang Prasetyo  | 312310221 |
+| Muh Ilham Wahyu Fajar  | 312310208 |
+| Refania Meilani Firdos | 312310173 |
+
+## 3. Tech
+
+- Python
+- Flask
+- SQLite
+- HTML, CSS, JavaScript
+- Bootstrap 5
+- openpyxl
+
+## 4. Main features
+
+### Fitur Bawaan
+
+Fitur dasar yang sudah tersedia pada proyek awal:
+
+- **Product Management** — mengelola data produk.
+- **Category Management** — mengelola kategori produk.
+- **Point of Sale** — melakukan transaksi penjualan.
+- **Transaction History** — melihat riwayat dan detail transaksi.
+- **Excel Export** — mengekspor data ke file Excel.
+- **Database Backup** — membuat cadangan database.
+
+### Fitur Tambahan
+
+Fitur yang dikembangkan sebagai penambahan pada proyek:
+
+- **Inventory Movement Management** — mencatat pergerakan stok, seperti stok masuk, stok keluar, penyesuaian, penjualan, dan pembatalan transaksi.
+- **Transaction Cancellation & Audit Trail** — menangani pembatalan transaksi serta mencatat aktivitas pembatalan.
+- **Advanced Discount & Pricing Engine** — menerapkan perhitungan diskon berdasarkan jenis dan nilai diskon dengan aturan perhitungan harga.
+- **Low Stock Alert & Automation** — memberikan peringatan ketika stok produk mencapai atau berada di bawah batas minimum.
+- **Business Intelligence & Analytics** — menyajikan ringkasan dan informasi penjualan untuk membantu pemantauan bisnis.
+
+## 5. DB changes
+
+Penyesuaian database dilakukan untuk mendukung fitur tambahan, meliputi:
+
+- Penambahan tabel `inventory_movements` untuk mencatat riwayat pergerakan stok.
+- Penambahan status transaksi dan data audit pembatalan.
+- Penambahan struktur data untuk mendukung perhitungan diskon.
+- Penambahan kolom `stok_minimum` pada data produk.
+
+Perubahan database dikelola melalui file migration di folder `migrations`.
+
+## 6. Important SQL
+
+Beberapa perintah SQL yang digunakan dalam proyek:
+
+- `SELECT` untuk mengambil data.
+- `INSERT` untuk menambahkan data.
+- `UPDATE` untuk memperbarui data.
+- `DELETE` untuk menghapus data.
+- `JOIN` untuk menggabungkan data ant tabel.
+- `GROUP BY` untuk mengelompokkan data.
+- `SUM`, `COUNT`, dan `AVG` untuk perhitungan data.
+- `BEGIN`, `COMMIT`, dan `ROLLBACK` untuk mengelola transaksi database.
+
+## 7. Install/run
+
+1. Clone repository.
+2. Masuk ke direktori proyek.
+3. Buat dan aktifkan virtual environment.
+4. Instal dependensi.
+5. Inisialisasi database.
+6. Jalankan aplikasi.
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 python init_db.py
 python app.py
 ```
 
-macOS/Linux:
+Buka alamat lokal yang ditampilkan Flask pada terminal.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python init_db.py
-python app.py
+## 8. Tests
+
+Pengujian yang telah dilakukan:
+
+- Python compile check.
+- Pricing engine unit test: 20 test berhasil.
+- Inventory stock-in integration test.
+- Inventory regression integration test.
+- Analytics endpoint test: HTTP 200.
+- Pemeriksaan integritas SQLite dan foreign key.
+
+## 9. Screenshots
+
+Screenshot akan ditambahkan setelah proses pembaruan tampilan aplikasi selesai.
+
+Simpan gambar pada folder `screenshots/` dengan nama file berikut:
+
+| No. | Halaman                           | File Screenshot        |
+| --- | --------------------------------- | ---------------------- |
+| 1   | Dashboard                         | `dashboard.png`        |
+| 2   | Manajemen Produk                  | `produk.png`           |
+| 3   | Manajemen Kategori                | `kategori.png`         |
+| 4   | Kasir / Point of Sale             | `kasir.png`            |
+| 5   | Riwayat Transaksi                 | `transaksi.png`        |
+| 6   | Detail Transaksi                  | `transaksi-detail.png` |
+| 7   | Manajemen Inventaris              | `inventaris.png`       |
+| 8   | Stok Masuk                        | `stok-masuk.png`       |
+| 9   | Stok Keluar                       | `stok-keluar.png`      |
+| 10  | Peringatan Stok Minimum           | `low-stock.png`        |
+| 11  | Business Intelligence & Analytics | `analytics.png`        |
+
+Struktur folder:
+
+```text
+screenshots/
+├── dashboard.png
+├── produk.png
+├── kategori.png
+├── kasir.png
+├── transaksi.png
+├── transaksi-detail.png
+├── inventaris.png
+├── stok-masuk.png
+├── stok-keluar.png
+├── low-stock.png
+└── analytics.png
 ```
-atau
 
-```
-cd smartpos
-source .venv/bin/activate
-python init_db.py
-python app.py
-```
+## 10. Challenges/solutions
 
-Buka `http://127.0.0.1:5000`. Secret key development dapat diganti dengan environment variable `SMARTPOS_SECRET_KEY`.
+| Kendala                                                  | Solusi                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------ |
+| Stok produk perlu memiliki riwayat perubahan yang jelas. | Menggunakan inventory ledger untuk mencatat pergerakan stok. |
+| Pembatalan transaksi dapat memengaruhi jumlah stok.      | Menambahkan mekanisme pembatalan dan pencatatan audit.       |
+| Perhitungan diskon membutuhkan aturan yang konsisten.    | Membuat modul perhitungan harga dan diskon terpisah.         |
+| Stok minimum perlu dipantau.                             | Menambahkan batas stok minimum dan peringatan stok rendah.   |
+| Data penjualan perlu dirangkum agar mudah dipantau.      | Menambahkan halaman Business Intelligence & Analytics.       |
 
-## Struktur dan relasi
+### Pembagian Tugas
 
-`app.py` berisi route dan query SQL, `database.py` koneksi, `schema.sql` struktur tabel, `init_db.py` seed, `templates/` tampilan, `static/` CSS/JavaScript, `exports/` laporan, dan `backups/` salinan database.
-
-Relasi: `kategori 1—N produk`, `transaksi 1—N detail_transaksi`, dan `produk 1—N detail_transaksi`. Detail menyimpan snapshot nama serta harga agar riwayat tidak berubah saat produk diedit.
-
-## Penggunaan
-
-Tambahkan kategori/produk melalui menu, lakukan checkout dari Kasir, lihat detail pada Riwayat Transaksi, ekspor memakai filter tanggal, dan buat backup dari menu Backup Database. Kategori/produk yang memiliki penggunaan historis tidak dapat dihapus.
-
-## Query utama
-
-Daftar produk menggunakan `INNER JOIN`, pencarian menggunakan `LIKE` dengan placeholder `?`, dashboard memakai `COUNT`, `SUM`, `ORDER BY`, dan `LIMIT`. Checkout memakai `BEGIN IMMEDIATE`, pengecekan stok, `commit()` atau `rollback()` sehingga perubahan atomik.
-
-## Troubleshooting dan batasan
-
-Jika database belum ada, jalankan `python init_db.py`. Jika dependency belum ada, aktifkan virtual environment dan jalankan instalasi requirements. Aplikasi ditujukan untuk lokal pembelajaran; belum memiliki login, restore backup otomatis, pembayaran online, printer fisik, atau multi-user production hardening.
-
-Referensi: *Automate the Boring Stuff with Python, 3rd Edition*, Chapter 16 — SQLite Databases: https://automatetheboringstuff.com/3e/chapter16.html
+- **Dimas Galang Prasetyo:** Inventory Movement Management, Low Stock Alert & Automation, dan integrasi fitur.
+- **Muh Ilham Wahyu Fajar:** Database, inventory ledger, migration, serta Transaction Cancellation & Audit Trail.
+- **Refania Meilani Firdos:** Advanced Discount & Pricing Engine, Business Intelligence & Analytics, serta testing dan QA.

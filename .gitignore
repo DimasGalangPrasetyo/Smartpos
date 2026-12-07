@@ -22,3 +22,6 @@ htmlcov/
 
 # Logs
 *.log
+
+# Python tooling
+.ruff_cache/

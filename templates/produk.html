@@ -1,1 +1,157 @@
-{% extends 'base.html' %}{% block content %}<div class="d-flex justify-content-between mb-3"><h2>Produk</h2><a class="btn btn-primary" href="{{ url_for('produk_tambah') }}"><i class="bi bi-plus-lg"></i> Tambah Produk</a></div><div class="card mb-3"><div class="card-body"><form class="row g-2"><div class="col-md-4"><input name="q" value="{{ q }}" class="form-control" placeholder="Cari kode atau nama..."></div><div class="col-md-3"><select name="kategori" class="form-select"><option value="">Semua kategori</option>{% for c in categories %}<option value="{{ c.id }}" {% if selected_category==c.id|string %}selected{% endif %}>{{ c.nama_kategori }}</option>{% endfor %}</select></div><div class="col-md-2"><select name="sort" class="form-select"><option value="nama">Nama</option><option value="harga_asc" {% if sort=='harga_asc' %}selected{% endif %}>Harga terendah</option><option value="harga_desc" {% if sort=='harga_desc' %}selected{% endif %}>Harga tertinggi</option><option value="stok" {% if sort=='stok' %}selected{% endif %}>Stok rendah</option></select></div><div class="col-md-2 form-check pt-2"><input class="form-check-input" type="checkbox" name="stok_rendah" {% if low %}checked{% endif %}> Stok rendah</div><div class="col-md-1"><button class="btn btn-outline-primary w-100">Cari</button></div></form></div></div><div class="card"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th>Harga</th><th>Stok</th><th></th></tr></thead><tbody>{% for p in products %}<tr><td>{{ p.kode_produk }}</td><td>{{ p.nama_produk }}</td><td>{{ p.nama_kategori }}</td><td>{{ p.harga|rupiah }}</td><td><span class="badge bg-{{ 'danger' if p.stok<=5 else 'secondary' }}">{{ p.stok }}</span></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('produk_edit', product_id=p.id) }}">Edit</a> <form class="d-inline" method="post" action="{{ url_for('produk_hapus', product_id=p.id) }}" onsubmit="return confirm('Hapus produk ini?')"><button class="btn btn-sm btn-outline-danger">Hapus</button></form></td></tr>{% else %}<tr><td colspan="6" class="text-center text-muted py-4">Data produk tidak ditemukan.</td></tr>{% endfor %}</tbody></table></div></div>{% endblock %}
+﻿{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="mb-1">Produk</h2>
+        <p class="text-muted mb-0">Kelola produk, harga, dan batas minimum persediaan.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ url_for('produk_tambah') }}">
+        <i class="bi bi-plus-lg"></i> Tambah Produk
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="GET" class="row g-2 align-items-center">
+
+            <div class="col-md-4">
+                <input type="text" name="q" value="{{ q }}"
+                       class="form-control"
+                       placeholder="Cari kode atau nama produk...">
+            </div>
+
+            <div class="col-md-3">
+                <select name="kategori" class="form-select">
+                    <option value="">Semua kategori</option>
+                    {% for c in categories %}
+                        {% if selected_category == c.id|string %}
+                            <option value="{{ c.id }}" selected>{{ c.nama_kategori }}</option>
+                        {% else %}
+                            <option value="{{ c.id }}">{{ c.nama_kategori }}</option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <select name="sort" class="form-select">
+                    {% if sort == "nama" %}
+                        <option value="nama" selected>Nama</option>
+                    {% else %}
+                        <option value="nama">Nama</option>
+                    {% endif %}
+
+                    {% if sort == "harga_asc" %}
+                        <option value="harga_asc" selected>Harga terendah</option>
+                    {% else %}
+                        <option value="harga_asc">Harga terendah</option>
+                    {% endif %}
+
+                    {% if sort == "harga_desc" %}
+                        <option value="harga_desc" selected>Harga tertinggi</option>
+                    {% else %}
+                        <option value="harga_desc">Harga tertinggi</option>
+                    {% endif %}
+
+                    {% if sort == "stok" %}
+                        <option value="stok" selected>Stok terendah</option>
+                    {% else %}
+                        <option value="stok">Stok terendah</option>
+                    {% endif %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <div class="form-check">
+                    {% if low %}
+                        <input class="form-check-input" type="checkbox"
+                               name="stok_rendah" value="1"
+                               id="stokRendah" checked>
+                    {% else %}
+                        <input class="form-check-input" type="checkbox"
+                               name="stok_rendah" value="1"
+                               id="stokRendah">
+                    {% endif %}
+                    <label class="form-check-label" for="stokRendah">
+                        Stok rendah
+                    </label>
+                </div>
+            </div>
+
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-outline-primary w-100">
+                    Cari
+                </button>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Kode</th>
+                    <th>Nama</th>
+                    <th>Kategori</th>
+                    <th>Harga</th>
+                    <th>Stok</th>
+                    <th>Batas Minimum</th>
+                    <th>Status</th>
+                    <th class="text-end">Aksi</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for p in products %}
+                <tr>
+                    <td>{{ p.kode_produk }}</td>
+                    <td class="fw-semibold">{{ p.nama_produk }}</td>
+                    <td>{{ p.nama_kategori }}</td>
+                    <td>{{ p.harga|rupiah }}</td>
+                    <td>{{ p.stok }}</td>
+                    <td>{{ p.stok_minimum }}</td>
+
+                    <td>
+                        {% if p.stok == 0 %}
+                            <span class="badge text-bg-danger">Habis</span>
+                        {% elif p.stok <= p.stok_minimum %}
+                            <span class="badge text-bg-warning">Stok Menipis</span>
+                        {% else %}
+                            <span class="badge text-bg-success">Aman</span>
+                        {% endif %}
+                    </td>
+
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-sm btn-outline-primary"
+                           href="{{ url_for('produk_edit', product_id=p.id) }}">
+                            Edit
+                        </a>
+
+                        <form class="d-inline" method="post"
+                              action="{{ url_for('produk_hapus', product_id=p.id) }}"
+                              onsubmit="return confirm('Hapus produk ini?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                Hapus
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+
+                {% else %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">
+                        Data produk tidak ditemukan.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% endblock %}

@@ -1,114 +1,170 @@
-{% extends 'base.html' %}
-{% block content %}
+{% extends 'base.html' %} {% block content %}
 
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h2>Dashboard</h2>
-        <p class="text-muted mb-0">Ringkasan aktivitas SmartPOS hari ini.</p>
-    </div>
-    <a class="btn btn-primary" href="{{ url_for('kasir') }}">
-        <i class="bi bi-plus-lg"></i> Transaksi Baru
-    </a>
+  <div>
+    <h2>Dashboard</h2>
+    <p class="text-muted mb-0">Ringkasan aktivitas SmartPOS hari ini.</p>
+  </div>
+
+  <a class="btn btn-primary" href="{{ url_for('kasir') }}">
+    <i class="bi bi-plus-lg"></i> Transaksi Baru
+  </a>
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-md-3">
-        <div class="card stat">
-            <small>Total Jenis Produk</small>
-            <h3>{{ stats.total_produk }}</h3>
-        </div>
+  <div class="col-md-3">
+    <div class="card stat">
+      <small>Total Jenis Produk</small>
+      <h3>{{ stats.total_produk }}</h3>
     </div>
-    <div class="col-md-3">
-        <div class="card stat">
-            <small>Total Stok</small>
-            <h3>{{ stats.total_stok }}</h3>
-        </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card stat">
+      <small>Total Stok</small>
+      <h3>{{ stats.total_stok }}</h3>
     </div>
-    <div class="col-md-3">
-        <div class="card stat">
-            <small>Transaksi Selesai Hari Ini</small>
-            <h3>{{ today_stats.jumlah }}</h3>
-        </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card stat">
+      <small>Transaksi Selesai Hari Ini</small>
+      <h3>{{ today_stats.jumlah }}</h3>
     </div>
-    <div class="col-md-3">
-        <div class="card stat">
-            <small>Pendapatan Hari Ini</small>
-            <h3>{{ today_stats.pendapatan|rupiah }}</h3>
-        </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card stat">
+      <small>Pendapatan Hari Ini</small>
+      <h3>{{ today_stats.pendapatan|rupiah }}</h3>
     </div>
+  </div>
 </div>
 
 <div class="row g-4">
-    <div class="col-lg-5">
-        <div class="card">
-            <div class="card-header">Stok Rendah (? 5)</div>
-            <div class="card-body p-0">
-                <table class="table mb-0">
-                    <tbody>
-                        {% for p in low_stock %}
-                        <tr>
-                            <td>
-                                {{ p.nama_produk }}
-                                <small class="d-block text-muted">{{ p.nama_kategori }}</small>
-                            </td>
-                            <td class="text-end">
-                                <span class="badge bg-danger">{{ p.stok }}</span>
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td class="text-muted">Tidak ada stok rendah.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div
+        class="card-header d-flex justify-content-between align-items-center"
+      >
+        <span>Stok Perlu Perhatian</span>
+        <span class="badge text-bg-warning">
+          {{ low_stock|length }} produk
+        </span>
+      </div>
 
-    <div class="col-lg-7">
-        <div class="card">
-            <div class="card-header">Lima Transaksi Terakhir</div>
-            <div class="card-body p-0">
-                <table class="table mb-0">
-                    <tbody>
-                        {% for t in latest %}
-                        <tr>
-                            <td>
-                                <a href="{{ url_for('transaksi_detail', transaction_id=t.id) }}">
-                                    {{ t.kode_transaksi }}
-                                </a>
-                                <small class="d-block text-muted">{{ t.tanggal_transaksi }}</small>
-                            </td>
-                            <td class="text-end">
-                                {{ t.total_harga|rupiah }}
-                                <small class="d-block">
-                                    {% if t.status == 'CANCELLED' %}
-                                    <span class="badge bg-danger">Dibatalkan</span>
-                                    {% else %}
-                                    <span class="badge bg-success">Selesai</span>
-                                    {% endif %}
-                                </small>
-                                {% if t.status == 'CANCELLED' %}
-                                <small class="d-block text-muted mt-1">
-                                    Alasan: {{ t.cancellation_reason or 'Tidak tercatat (historis)' }}
-                                </small>
-                                <small class="d-block text-muted">
-                                    Waktu: {{ t.cancelled_at or 'Tidak tercatat (historis)' }}
-                                </small>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td class="text-muted">Belum ada transaksi.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Produk</th>
+                <th class="text-end">Stok</th>
+                <th class="text-end">Minimum</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {% for p in low_stock %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ p.nama_produk }}</div>
+                  <small class="text-muted"> {{ p.nama_kategori }} </small>
+                </td>
+
+                <td class="text-end">
+                  {% if p.stok == 0 %}
+                  <span class="badge text-bg-danger">Habis</span>
+                  {% else %}
+                  <span class="badge text-bg-warning"> {{ p.stok }} </span>
+                  {% endif %}
+                </td>
+
+                <td class="text-end">{{ p.stok_minimum }}</td>
+              </tr>
+
+              {% else %}
+              <tr>
+                <td colspan="3" class="text-center text-muted py-4">
+                  Tidak ada produk yang mencapai batas minimum stok.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
+      </div>
+
+      <div class="card-footer bg-white">
+        <a
+          href="{{ url_for('produk', stok_rendah=1) }}"
+          class="text-decoration-none"
+        >
+          Lihat semua stok rendah
+          <i class="bi bi-arrow-right"></i>
+        </a>
+      </div>
     </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">Lima Transaksi Terakhir</div>
+
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <tbody>
+              {% for t in latest %}
+              <tr>
+                <td>
+                  <a
+                    href="{{ url_for('transaksi_detail', transaction_id=t.id) }}"
+                  >
+                    {{ t.kode_transaksi }}
+                  </a>
+                  <small class="d-block text-muted">
+                    {{ t.tanggal_transaksi }}
+                  </small>
+                </td>
+
+                <td class="text-end">
+                  {{ t.total_harga|rupiah }}
+
+                  <small class="d-block">
+                    {% if t.status == 'CANCELLED' %}
+                    <span class="badge text-bg-danger"> Dibatalkan </span>
+                    {% else %}
+                    <span class="badge text-bg-success"> Selesai </span>
+                    {% endif %}
+                  </small>
+
+                  {% if t.status == 'CANCELLED' %}
+                  <small class="d-block text-muted mt-1">
+                    Alasan: {{ t.cancellation_reason or 'Tidak tercatat
+                    (historis)' }}
+                  </small>
+
+                  <small class="d-block text-muted">
+                    Waktu: {{ t.cancelled_at or 'Tidak tercatat (historis)' }}
+                  </small>
+                  {% endif %}
+                </td>
+              </tr>
+
+              {% else %}
+              <tr>
+                <td class="text-center text-muted py-4">
+                  Belum ada transaksi.
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 {% endblock %}

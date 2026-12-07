@@ -1,136 +1,140 @@
 {% extends 'base.html' %} {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h2 class="mb-1">Inventaris</h2>
-        <p class="text-muted mb-0">
-            Ringkasan stok dan riwayat pergerakan barang.
-        </p>
-    </div>
+  <div>
+    <h2 class="mb-1">Inventaris</h2>
+    <p class="text-muted mb-0">
+      Ringkasan stok dan riwayat pergerakan barang.
+    </p>
+  </div>
 
-    <a
-        href="{{ url_for('inventaris_masuk') }}"
-        class="btn btn-success"
-    >
-        <i class="bi bi-plus-circle"></i>
-        Stok Masuk
-    </a>
-    <a
-        href="{{ url_for('inventaris_keluar') }}"
-        class="btn btn-warning"
-    >
-        <i class="bi bi-dash-circle"></i>
-        Stok Keluar
-    </a>
+  <a href="{{ url_for('inventaris_masuk') }}" class="btn btn-success">
+    <i class="bi bi-plus-circle"></i>
+    Stok Masuk
+  </a>
+  <a href="{{ url_for('inventaris_keluar') }}" class="btn btn-warning">
+    <i class="bi bi-dash-circle"></i>
+    Stok Keluar
+  </a>
 </div>
 
-  <div class="row g-3 mb-4">
-    <div class="col-md-4">
-      <div class="card h-100">
-        <div class="card-body">
-          <div class="text-muted mb-2">Total Produk</div>
-          <h3 class="mb-0">{{ summary.total_produk }}</h3>
-        </div>
-      </div>
-    </div>
-
-    <div class="col-md-4">
-      <div class="card h-100">
-        <div class="card-body">
-          <div class="text-muted mb-2">Total Unit Stok</div>
-          <h3 class="mb-0">{{ summary.total_stok }}</h3>
-        </div>
-      </div>
-    </div>
-
-    <div class="col-md-4">
-      <div class="card h-100">
-        <div class="card-body">
-          <div class="text-muted mb-2">Produk Stok Kosong</div>
-          <h3 class="mb-0">{{ summary.stok_kosong or 0 }}</h3>
-        </div>
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted mb-2">Produk Stok Menipis</div>
+        <h3 class="mb-0 text-warning">
+          {{ summary.stok_menipis or 0 }}
+        </h3>
       </div>
     </div>
   </div>
 
-  <div class="card">
-    <div class="card-header bg-white py-3">
-      <h5 class="mb-0">Riwayat Pergerakan Stok</h5>
-      <small class="text-muted">
-        Menampilkan maksimal 100 pergerakan terbaru.
-      </small>
-    </div>
-
-    <div class="card-body p-0">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
-            <tr>
-              <th>Tanggal</th>
-              <th>Produk</th>
-              <th>Jenis</th>
-              <th class="text-end">Perubahan</th>
-              <th class="text-end">Sebelum</th>
-              <th class="text-end">Sesudah</th>
-              <th>Keterangan</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {% for m in movements %}
-            <tr>
-              <td class="text-nowrap">{{ m.created_at }}</td>
-
-              <td>
-                <div class="fw-semibold">{{ m.nama_produk }}</div>
-                <small class="text-muted"> {{ m.kode_produk }} </small>
-              </td>
-
-              <td>
-                {% if m.movement_type == 'OPENING_BALANCE' %}
-                <span class="badge text-bg-secondary"> Saldo Awal </span>
-                {% elif m.movement_type == 'STOCK_IN' %}
-                <span class="badge text-bg-success"> Stok Masuk </span>
-                {% elif m.movement_type == 'STOCK_OUT' %}
-                <span class="badge text-bg-warning"> Stok Keluar </span>
-                {% elif m.movement_type == 'ADJUSTMENT' %}
-                <span class="badge text-bg-info"> Penyesuaian </span>
-                {% elif m.movement_type == 'SALE' %}
-                <span class="badge text-bg-primary"> Penjualan </span>
-                {% elif m.movement_type == 'VOID_REVERSAL' %}
-                <span class="badge text-bg-dark"> Pembatalan </span>
-                {% else %} {{ m.movement_type }} {% endif %}
-              </td>
-
-              <td
-                class="text-end fw-semibold {% if m.quantity_change > 0 %} text-success {% elif m.quantity_change < 0 %} text-danger {% endif %}"
-              >
-                {{ '+' if m.quantity_change > 0 else '' }}{{ m.quantity_change
-                }}
-              </td>
-
-              <td class="text-end">{{ m.stock_before }}</td>
-              <td class="text-end">{{ m.stock_after }}</td>
-
-              <td>
-                {{ m.note or '-' }} {% if m.kode_transaksi %}
-                <div>
-                  <small class="text-muted"> {{ m.kode_transaksi }} </small>
-                </div>
-                {% endif %}
-              </td>
-            </tr>
-
-            {% else %}
-            <tr>
-              <td colspan="7" class="text-center text-muted py-4">
-                Belum ada riwayat pergerakan stok.
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+  <div class="col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted mb-2">Total Produk</div>
+        <h3 class="mb-0">{{ summary.total_produk }}</h3>
       </div>
     </div>
   </div>
-  {% endblock %}
+
+  <div class="col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted mb-2">Total Unit Stok</div>
+        <h3 class="mb-0">{{ summary.total_stok }}</h3>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted mb-2">Produk Stok Kosong</div>
+        <h3 class="mb-0">{{ summary.stok_kosong or 0 }}</h3>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white py-3">
+    <h5 class="mb-0">Riwayat Pergerakan Stok</h5>
+    <small class="text-muted">
+      Menampilkan maksimal 100 pergerakan terbaru.
+    </small>
+  </div>
+
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Tanggal</th>
+            <th>Produk</th>
+            <th>Jenis</th>
+            <th class="text-end">Perubahan</th>
+            <th class="text-end">Sebelum</th>
+            <th class="text-end">Sesudah</th>
+            <th>Keterangan</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for m in movements %}
+          <tr>
+            <td class="text-nowrap">{{ m.created_at }}</td>
+
+            <td>
+              <div class="fw-semibold">{{ m.nama_produk }}</div>
+              <small class="text-muted"> {{ m.kode_produk }} </small>
+            </td>
+
+            <td>
+              {% if m.movement_type == 'OPENING_BALANCE' %}
+              <span class="badge text-bg-secondary"> Saldo Awal </span>
+              {% elif m.movement_type == 'STOCK_IN' %}
+              <span class="badge text-bg-success"> Stok Masuk </span>
+              {% elif m.movement_type == 'STOCK_OUT' %}
+              <span class="badge text-bg-warning"> Stok Keluar </span>
+              {% elif m.movement_type == 'ADJUSTMENT' %}
+              <span class="badge text-bg-info"> Penyesuaian </span>
+              {% elif m.movement_type == 'SALE' %}
+              <span class="badge text-bg-primary"> Penjualan </span>
+              {% elif m.movement_type == 'VOID_REVERSAL' %}
+              <span class="badge text-bg-dark"> Pembatalan </span>
+              {% else %} {{ m.movement_type }} {% endif %}
+            </td>
+
+            <td
+              class="text-end fw-semibold {% if m.quantity_change > 0 %} text-success {% elif m.quantity_change < 0 %} text-danger {% endif %}">
+              {{ '+' if m.quantity_change > 0 else '' }}{{ m.quantity_change
+              }}
+            </td>
+
+            <td class="text-end">{{ m.stock_before }}</td>
+            <td class="text-end">{{ m.stock_after }}</td>
+
+            <td>
+              {{ m.note or '-' }} {% if m.kode_transaksi %}
+              <div>
+                <small class="text-muted"> {{ m.kode_transaksi }} </small>
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+
+          {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">
+              Belum ada riwayat pergerakan stok.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
 </div>

@@ -1,123 +1,170 @@
-{% extends 'base.html' %}
-{% block content %}
+{% extends 'base.html' %} {% block content %}
 
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h2>Detail Transaksi</h2>
-        <span class="badge {% if transaction_status == 'CANCELLED' %}bg-danger{% else %}bg-success{% endif %}">
-            {% if transaction_status == 'CANCELLED' %}
-                Dibatalkan
-            {% else %}
-                Selesai
-            {% endif %}
-        </span>
+  <div>
+    <h2>Detail Transaksi</h2>
+    <span
+      class="badge {% if transaction_status == 'CANCELLED' %}bg-danger{% else %}bg-success{% endif %}"
+    >
+      {% if transaction_status == 'CANCELLED' %} Dibatalkan {% else %} Selesai
+      {% endif %}
+    </span>
 
-        {% if transaction_status == 'CANCELLED' %}
-        <div class="mt-2 small">
-            <div>
-                <strong>Alasan pembatalan:</strong>
-                {% if transaction.cancellation_reason %}
-                    {{ transaction.cancellation_reason }}
-                {% else %}
-                    <span class="text-muted">
-                        Tidak tercatat (data pembatalan historis).
-                    </span>
-                {% endif %}
-            </div>
-            <div>
-                <strong>Waktu pembatalan:</strong>
-                {% if transaction.cancelled_at %}
-                    {{ transaction.cancelled_at }}
-                {% else %}
-                    <span class="text-muted">
-                        Tidak tercatat (data pembatalan historis).
-                    </span>
-                {% endif %}
-            </div>
-        </div>
-        {% endif %}
-    </div>
-
-    <div class="d-flex gap-2">
-        {% if can_cancel %}
-        <form
-            method="post"
-            action="{{ url_for('transaksi_batal', transaction_id=transaction.id) }}"
-            onsubmit="return confirm('Batalkan transaksi ini? Stok akan dikembalikan dan transaksi tidak dapat dibatalkan dua kali.');"
-            class="d-flex flex-column gap-2"
+    {% if transaction_status == 'CANCELLED' %}
+    <div class="mt-2 small">
+      <div>
+        <strong>Alasan pembatalan:</strong>
+        {% if transaction.cancellation_reason %} {{
+        transaction.cancellation_reason }} {% else %}
+        <span class="text-muted"
+          >Tidak tercatat (data pembatalan historis).</span
         >
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-
-            <label for="cancellation_reason" class="form-label mb-0">
-                Alasan pembatalan <span class="text-danger">*</span>
-            </label>
-            <textarea
-                id="cancellation_reason"
-                name="cancellation_reason"
-                class="form-control"
-                rows="3"
-                maxlength="500"
-                required
-                placeholder="Tuliskan alasan pembatalan (maksimal 500 karakter)"
-            ></textarea>
-
-            <button type="submit" class="btn btn-danger">
-                <i class="bi bi-x-circle"></i> Batalkan Transaksi
-            </button>
-        </form>
         {% endif %}
-
-        <button class="btn btn-outline-secondary" onclick="window.print()">
-            <i class="bi bi-printer"></i> Cetak Struk
-        </button>
+      </div>
+      <div>
+        <strong>Waktu pembatalan:</strong>
+        {% if transaction.cancelled_at %} {{ transaction.cancelled_at }} {% else
+        %}
+        <span class="text-muted"
+          >Tidak tercatat (data pembatalan historis).</span
+        >
+        {% endif %}
+      </div>
     </div>
+    {% endif %}
+  </div>
+
+  <div class="d-flex gap-2">
+    {% if can_cancel %}
+    <form
+      method="post"
+      action="{{ url_for('transaksi_batal', transaction_id=transaction.id) }}"
+      onsubmit="
+        return confirm(
+          'Batalkan transaksi ini? Stok akan dikembalikan dan transaksi tidak dapat dibatalkan dua kali.',
+        );
+      "
+      class="d-flex flex-column gap-2"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <label for="cancellation_reason" class="form-label mb-0">
+        Alasan pembatalan <span class="text-danger">*</span>
+      </label>
+      <textarea
+        id="cancellation_reason"
+        name="cancellation_reason"
+        class="form-control"
+        rows="3"
+        maxlength="500"
+        required
+        placeholder="Tuliskan alasan pembatalan (maksimal 500 karakter)"
+      ></textarea>
+
+      <button type="submit" class="btn btn-danger">
+        <i class="bi bi-x-circle"></i> Batalkan Transaksi
+      </button>
+    </form>
+    {% endif %}
+
+    <button class="btn btn-outline-secondary" onclick="window.print()">
+      <i class="bi bi-printer"></i> Cetak Struk
+    </button>
+  </div>
 </div>
 
 <div class="card receipt">
-    <div class="card-body">
-        <div class="row mb-3">
-            <div class="col">
-                <b>{{ transaction.kode_transaksi }}</b>
-                <br>
-                <small>{{ transaction.tanggal_transaksi }}</small>
-            </div>
-            <div class="col text-end">SmartPOS</div>
-        </div>
-
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Produk</th>
-                    <th>Harga</th>
-                    <th>Jumlah</th>
-                    <th class="text-end">Subtotal</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for d in details %}
-                <tr>
-                    <td>
-                        {{ d.nama_produk }}
-                        <small class="d-block text-muted">{{ d.kode_produk }}</small>
-                    </td>
-                    <td>{{ d.harga_satuan|rupiah }}</td>
-                    <td>{{ d.jumlah }}</td>
-                    <td class="text-end">{{ d.subtotal|rupiah }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-
-        <div class="text-end">
-            <p>
-                Total: <b>{{ transaction.total_harga|rupiah }}</b>
-                <br>
-                Bayar: {{ transaction.jumlah_bayar|rupiah }}
-                <br>
-                Kembalian: {{ transaction.kembalian|rupiah }}
-            </p>
-        </div>
+  <div class="card-body">
+    <div class="row mb-3">
+      <div class="col">
+        <b>{{ transaction.kode_transaksi }}</b>
+        <br />
+        <small>{{ transaction.tanggal_transaksi }}</small>
+      </div>
+      <div class="col text-end">SmartPOS</div>
     </div>
+
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>Produk</th>
+            <th>Harga satuan</th>
+            <th>Jumlah</th>
+            <th class="text-end">Subtotal awal</th>
+            <th>Diskon produk</th>
+            <th class="text-end">Subtotal akhir</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in details %}
+          <tr>
+            <td>
+              {{ d.nama_produk }}
+              <small class="d-block text-muted">{{ d.kode_produk }}</small>
+            </td>
+            <td>{{ d.harga_satuan|rupiah }}</td>
+            <td>{{ d.jumlah }}</td>
+            <td class="text-end">{{ d.subtotal|rupiah }}</td>
+            <td>
+              {% if d.discount_type == 'PERCENT' %} {{ d.discount_value }}% {%
+              elif d.discount_type == 'FIXED' %} {{ d.discount_value|rupiah }} /
+              unit {% else %} Tidak ada {% endif %} {% if d.discount_amount > 0
+              %}
+              <small class="d-block text-success">
+                -{{ d.discount_amount|rupiah }}
+              </small>
+              {% endif %}
+            </td>
+            <td class="text-end">{{ d.subtotal_after_discount|rupiah }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row justify-content-end">
+      <div class="col-md-6 col-lg-5">
+        <table class="table table-sm mb-0">
+          <tr>
+            <td>Subtotal sebelum diskon</td>
+            <td class="text-end">
+              {{ transaction.subtotal_before_discount|rupiah }}
+            </td>
+          </tr>
+          <tr>
+            <td>Total diskon produk</td>
+            <td class="text-end text-success">
+              -{{ product_discount_total|rupiah }}
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Diskon transaksi {% if transaction.discount_type == 'PERCENT' %}
+              ({{ transaction.discount_value }}%) {% elif
+              transaction.discount_type == 'FIXED' %} ({{
+              transaction.discount_value|rupiah }}) {% endif %}
+            </td>
+            <td class="text-end text-success">
+              -{{ transaction.discount_amount|rupiah }}
+            </td>
+          </tr>
+          <tr class="border-top">
+            <th>Total akhir</th>
+            <th class="text-end">{{ transaction.total_harga|rupiah }}</th>
+          </tr>
+          <tr>
+            <td>Bayar</td>
+            <td class="text-end">{{ transaction.jumlah_bayar|rupiah }}</td>
+          </tr>
+          <tr>
+            <td>Kembalian</td>
+            <td class="text-end">{{ transaction.kembalian|rupiah }}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
 </div>
 
 {% endblock %}
